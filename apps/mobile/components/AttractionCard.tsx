@@ -1,5 +1,5 @@
-export {};// components/AttractionCard.tsx
-import { View, Text, StyleSheet } from 'react-native';
+// components/AttractionCard.tsx
+import { Text, View } from 'react-native';
 import type { Attraction } from '../types';
 
 interface AttractionCardProps {
@@ -16,43 +16,24 @@ function formatPrice(priceMYR: number): string {
 
 export function AttractionCard({ attraction }: AttractionCardProps) {
   return (
-    <View style={styles.card}>
-      <Text style={styles.name} numberOfLines={1}>
+    <View className="mb-2 rounded-lg border border-neutral-200 bg-yellow-200 p-3">
+      <Text className="text-base font-semibold" numberOfLines={1}>
         {attraction.name}
       </Text>
-      <Text style={styles.meta} numberOfLines={1}>
+      <Text
+        className="mt-0.5 text-[13px] capitalize text-neutral-500"
+        numberOfLines={1}
+      >
         {attraction.interest} · {attraction.setting}
       </Text>
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>
+      <View className="mt-2 flex-row justify-between">
+        <Text className="text-xs text-neutral-600">
           {formatHours(attraction.opensAt, attraction.closesAt)}
         </Text>
-        <Text style={styles.footerText}>{formatPrice(attraction.priceMYR)}</Text>
+        <Text className="text-xs text-neutral-600">
+          {formatPrice(attraction.priceMYR)}
+        </Text>
       </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#eee',
-    marginBottom: 8,
-    backgroundColor: '#fff',
-  },
-  name: { fontSize: 16, fontWeight: '600' },
-  meta: {
-    fontSize: 13,
-    color: '#888',
-    marginTop: 2,
-    textTransform: 'capitalize',
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  footerText: { fontSize: 12, color: '#555' },
-});
