@@ -16,24 +16,21 @@ function formatPrice(priceMYR: number): string {
 
 export function AttractionCard({ attraction }: AttractionCardProps) {
   return (
-    <View className="mb-2 rounded-lg border border-neutral-200 bg-yellow-200 p-3">
-      <Text className="text-base font-semibold" numberOfLines={1}>
+    <View className="mb-2 rounded-lg border border-line bg-surface p-3 dark:border-line-dark dark:bg-surface-dark">
+      <Text className="text-base font-semibold text-ink dark:text-ink-dark" numberOfLines={1}>
         {attraction.name}
       </Text>
-      <Text
-        className="mt-0.5 text-[13px] capitalize text-neutral-500"
-        numberOfLines={1}
-      >
+      <Text className="mt-0.5 text-[13px] capitalize text-muted dark:text-muted-dark" numberOfLines={1}>
         {attraction.interest} · {attraction.setting}
       </Text>
       <View className="mt-2 flex-row justify-between">
-        <Text className="text-xs text-neutral-600">
+        <Text className="text-xs text-muted dark:text-muted-dark">
           {formatHours(attraction.opensAt, attraction.closesAt)}
         </Text>
-        <Text className="text-xs text-neutral-600">
+        <Text className="text-xs text-muted dark:text-muted-dark">
           {formatPrice(attraction.priceMYR)}
-        </Text>
-      </View>
-    </View>
+      </Text>
+  </View>
+</View>
   );
 }
