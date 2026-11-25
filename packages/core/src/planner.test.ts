@@ -1,0 +1,551 @@
+
+import { describe, it, expect } from "vitest";
+
+import {
+  findWeatherReplacement,
+  rerouteItinerary,
+  evaluateAttractionsForTrip,
+} from "./planner";
+
+import type {
+  Attraction,
+  Forecast,
+  PlannerPreferences,
+} from "./types";
+
+// Sample attraction factory for testing.
+function createAttraction(
+  id: string,
+  name: string,
+  environment: Attraction["environment"],
+  latitude: number,
+  longitude: number,
+  categories: Attraction["categories"] = ["Nature"]
+): Attraction {
+  return {
+    id,
+    poiCode: id,
+    name,
+    description: "Test attraction",
+    stateOrTerritory: "Johor",
+    address: "Johor, Malaysia",
+    latitude,
+    longitude,
+    categories,
+    environment,
+    weatherConsiderations: [],
+    entranceFee: 0,
+    spendingMin: 0,
+    spendingMax: 0,
+    feeNotes: null,
+    operatingHours: [],
+    sources: [],
+    classificationStatus: "reviewed",
+  };
+}
+
+// Sample forecast for testing.
+const rainyForecast: Forecast = {
+  datetime: "2026-11-17T12:00:00",
+  temperature: 30,
+  rainProbability: 90,
+  windSpeed: 10,
+  thunderstorm: false,
+  timezone: "Asia/Kuala_Lumpur",
+};
+
+// Sample user preferences.
+const preferences: PlannerPreferences = {
+  budget: 100,
+  interests: ["Nature"],
+  pace: "balanced",
+};
+
+describe("Weather-aware Replacement Selector", () => {
+  it("should select an indoor attraction during heavy rain", () => {
+    const original = createAttraction(
+      "A1",
+      "Outdoor Park",
+      "outdoor",
+      1.0,
+      103.0
+    );
+
+    const indoor = createAttraction(
+      "A2",
+      "Indoor Museum",
+      "indoor",
+      1.01,
+      103.01,
+      ["Culture & Heritage"]
+    );
+
+    indoor.operatingHours = [
+  {
+    id: "OH1",
+    days: ["Tuesday"],
+    openTime: "09:00",
+    closeTime: "17:00",
+    isClosed: false,
+    notes: null,
+  },
+];
+
+    const replacement = findWeatherReplacement(
+      original,
+      [original, indoor],
+      rainyForecast,
+      preferences
+    );
+
+    expect(replacement?.attraction.name).toBe("Indoor Museum");
+  });
+
+  it("should not use an attraction that is already scheduled as a replacement", () => {
+  const unsuitable = createAttraction(
+    "A1",
+    "Outdoor Park",
+    "outdoor",
+    1.0,
+    103.0
+  );
+
+  const alreadyScheduled = createAttraction(
+    "A2",
+    "Indoor Museum",
+    "indoor",
+    1.01,
+    103.01
+  );
+
+  const scheduledActivities = [
+    {
+      attraction: unsuitable,
+      status: "upcoming" as const,
+    },
+    {
+      attraction: alreadyScheduled,
+      status: "upcoming" as const,
+    },
+  ];
+
+  const result = rerouteItinerary(
+    scheduledActivities,
+    [unsuitable, alreadyScheduled],
+    {
+      ...rainyForecast,
+      thunderstorm: true,
+    },
+    preferences
+  );
+
+  expect(result.revisedActivities[0]).toBeNull();
+
+  expect(
+    result.revisedActivities[1]?.attraction.id
+  ).toBe("A2");
+});
+
+  it("should leave an activity unfilled when no suitable replacement exists", () => {
+  const original = createAttraction(
+    "A1",
+    "Outdoor Park",
+    "outdoor",
+    1.0,
+    103.0
+  );
+
+  const onlyCandidate = createAttraction(
+    "A2",
+    "Another Outdoor Park",
+    "outdoor",
+    1.01,
+    103.01
+  );
+
+  const scheduledActivities = [
+    {
+      attraction: original,
+      status: "upcoming" as const,
+    },
+  ];
+
+  const result = rerouteItinerary(
+    scheduledActivities,
+    [original, onlyCandidate],
+    {
+      ...rainyForecast,
+      thunderstorm: true,
+    },
+    preferences
+  );
+
+  expect(result.revisedActivities[0]).toBeNull();
+  expect(result.changes).toHaveLength(1);
+  expect(result.changes[0].replacement).toBeNull();
+});
+
+  it("should only select indoor attractions during thunderstorms", () => {
+    const original = createAttraction(
+      "A1",
+      "Outdoor Park",
+      "outdoor",
+      1.0,
+      103.0
+    );
+
+    const mixed = createAttraction(
+      "A2",
+      "Mixed Attraction",
+      "mixed",
+      1.01,
+      103.01
+    );
+
+    const indoor = createAttraction(
+      "A3",
+      "Indoor Museum",
+      "indoor",
+      1.02,
+      103.02
+    );
+
+    const thunderstormForecast: Forecast = {
+      ...rainyForecast,
+      thunderstorm: true,
+    };
+
+    const replacement = findWeatherReplacement(
+      original,
+      [original, mixed, indoor],
+      thunderstormForecast,
+      preferences
+    );
+
+    expect(replacement?.attraction.name).toBe("Indoor Museum");
+  });
+
+  it("should return null when no suitable replacement exists", () => {
+    const original = createAttraction(
+      "A1",
+      "Outdoor Park",
+      "outdoor",
+      1.0,
+      103.0
+    );
+
+    const onlyCandidate = createAttraction(
+      "A2",
+      "Another Outdoor Park",
+      "outdoor",
+      1.01,
+      103.01
+    );
+
+    const thunderstormForecast: Forecast = {
+      ...rainyForecast,
+      thunderstorm: true,
+    };
+
+    const replacement = findWeatherReplacement(
+      original,
+      [original, onlyCandidate],
+      thunderstormForecast,
+      preferences
+    );
+
+    expect(replacement).toBeNull();
+  });
+
+  it("should prioritise user interests when weather scores are equal", () => {
+    const original = createAttraction(
+      "A1",
+      "Outdoor Park",
+      "outdoor",
+      1.0,
+      103.0
+    );
+
+    const museum = createAttraction(
+      "A2",
+      "Indoor Museum",
+      "indoor",
+      1.01,
+      103.01,
+      ["Culture & Heritage"]
+    );
+
+    const natureCentre = createAttraction(
+      "A3",
+      "Indoor Nature Centre",
+      "indoor",
+      1.02,
+      103.02,
+      ["Nature"]
+    );
+
+    const replacement = findWeatherReplacement(
+      original,
+      [original, museum, natureCentre],
+      rainyForecast,
+      preferences
+    );
+
+    expect(replacement?.attraction.name).toBe(
+      "Indoor Nature Centre"
+    );
+  });
+
+  it("should prioritise the nearer attraction when scores and interests are equal", () => {
+    const original = createAttraction(
+      "A1",
+      "Outdoor Park",
+      "outdoor",
+      1.0,
+      103.0
+    );
+
+    const nearer = createAttraction(
+      "A2",
+      "Near Indoor Attraction",
+      "indoor",
+      1.001,
+      103.001
+    );
+
+    const farther = createAttraction(
+      "A3",
+      "Far Indoor Attraction",
+      "indoor",
+      1.1,
+      103.1
+    );
+
+    const replacement = findWeatherReplacement(
+      original,
+      [original, farther, nearer],
+      rainyForecast,
+      preferences
+    );
+
+    expect(replacement?.attraction.name).toBe(
+      "Near Indoor Attraction"
+    );
+  });
+
+  it("should reject replacement attractions scoring below 36", () => {
+  const original = createAttraction(
+    "A1",
+    "Outdoor Park",
+    "outdoor",
+    1.0,
+    103.0
+  );
+
+  const outdoorCandidate = createAttraction(
+    "A2",
+    "Another Outdoor Park",
+    "outdoor",
+    1.01,
+    103.01
+  );
+
+  const thunderstormForecast: Forecast = {
+    ...rainyForecast,
+    thunderstorm: true,
+  };
+
+  const replacement = findWeatherReplacement(
+    original,
+    [original, outdoorCandidate],
+    thunderstormForecast,
+    preferences
+  );
+
+  expect(replacement).toBeNull();
+});
+
+it("should accept a replacement attraction with a suitability score of at least 36", () => {
+  const original = createAttraction(
+    "A1",
+    "Outdoor Park",
+    "outdoor",
+    1.0,
+    103.0
+  );
+
+  const indoor = createAttraction(
+    "A2",
+    "Indoor Museum",
+    "indoor",
+    1.01,
+    103.01
+  );
+
+  const replacement = findWeatherReplacement(
+    original,
+    [original, indoor],
+    rainyForecast,
+    preferences
+  );
+
+  expect(replacement?.attraction.name).toBe("Indoor Museum");
+    });
+
+it("should preserve completed activities during rerouting", () => {
+  const completedAttraction = createAttraction(
+    "A1",
+    "Outdoor Park",
+    "outdoor",
+    1.0,
+    103.0
+  );
+
+  const upcomingAttraction = createAttraction(
+    "A2",
+    "Another Outdoor Park",
+    "outdoor",
+    1.01,
+    103.01
+  );
+
+  const indoorReplacement = createAttraction(
+    "A3",
+    "Indoor Museum",
+    "indoor",
+    1.02,
+    103.02
+  );
+
+  const scheduledActivities = [
+    {
+      attraction: completedAttraction,
+      status: "completed" as const,
+    },
+    {
+      attraction: upcomingAttraction,
+      status: "upcoming" as const,
+    },
+  ];
+
+  const result = rerouteItinerary(
+  scheduledActivities,
+  [
+    completedAttraction,
+    upcomingAttraction,
+    indoorReplacement,
+  ],
+  {
+    ...rainyForecast,
+    thunderstorm: true,
+  },
+  preferences
+);
+
+  expect(result.revisedActivities[0]).toEqual(
+    scheduledActivities[0]
+  );
+
+  expect(
+    result.revisedActivities[1]?.attraction.name
+  ).toBe("Indoor Museum");
+  });
+
+
+it("should accept an attraction within budget", () => {
+  const attraction = createAttraction(
+    "A1", "Indoor Museum", "indoor", 1.0, 103.0
+  );
+  attraction.spendingMax = 80;
+
+  const result = evaluateAttractionsForTrip(
+    [attraction],
+    rainyForecast,
+    { latitude: 1.0, longitude: 103.0 },
+    preferences
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(1);
+});
+
+it("should reject an attraction exceeding budget", () => {
+  const attraction = createAttraction(
+    "A1", "Indoor Museum", "indoor", 1.0, 103.0
+  );
+  attraction.spendingMax = 150;
+
+  const result = evaluateAttractionsForTrip(
+    [attraction],
+    rainyForecast,
+    { latitude: 1.0, longitude: 103.0 },
+    preferences
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(0);
+});
+
+it("should reject attractions with unknown costs", () => {
+  const attraction = createAttraction(
+    "A1", "Indoor Museum", "indoor", 1.0, 103.0
+  );
+  attraction.spendingMax = null;
+
+  const result = evaluateAttractionsForTrip(
+    [attraction],
+    rainyForecast,
+    { latitude: 1.0, longitude: 103.0 },
+    preferences
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(0);
+});
+
+
+it("should consider other scheduled activities when checking replacement budget", () => {
+  const original = createAttraction(
+    "A1",
+    "Outdoor Park",
+    "outdoor",
+    1.0,
+    103.0
+  );
+  original.spendingMax = 20;
+
+  const otherActivity = createAttraction(
+    "A2",
+    "Indoor Museum",
+    "indoor",
+    1.01,
+    103.01
+  );
+  otherActivity.spendingMax = 40;
+
+  const replacement = createAttraction(
+    "A3",
+    "Indoor Gallery",
+    "indoor",
+    1.02,
+    103.02
+  );
+  replacement.spendingMax = 70;
+
+  const result = rerouteItinerary(
+    [
+      { attraction: original, status: "upcoming" },
+      { attraction: otherActivity, status: "upcoming" },
+    ],
+    [original, otherActivity, replacement],
+    {
+      ...rainyForecast,
+      thunderstorm: true,
+    },
+    preferences
+  );
+
+  expect(result.revisedActivities[0]).toBeNull();
+  expect(result.revisedActivities[1]?.attraction.id).toBe("A2");
+});
+
+
+});    
+
