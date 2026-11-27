@@ -1,0 +1,42 @@
+
+name: WeatherTrip CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Core tests and type checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.0.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run core tests
+        run: pnpm --filter @weathertrip/core test
+
+      - name: Type-check core
+        run: pnpm --filter @weathertrip/core typecheck
+
+      - name: Type-check API client
+        run: pnpm --filter @weathertrip/api-client exec tsc --noEmit
