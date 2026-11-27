@@ -16,9 +16,7 @@ function getFallbackAnswer(
 }
 
 export default {
-  fetch: withSupabase(
-    { auth: ["publishable", "secret"] },
-    async (req, _ctx) => {
+  fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
       if (req.method !== "POST") {
         return Response.json(
           { error: "Method not allowed." },
@@ -90,6 +88,39 @@ export default {
         );
       }
 
+            const userId = ctx.userClaims?.id;
+
+      if (!userId) {
+        return Response.json(
+          { error: "Authentication required." },
+          { status: 401 }
+        );
+      }
+
+      const { data: rateLimit, error: rateLimitError } =
+        await ctx.supabaseAdmin.rpc("try_consume_ai_request", {
+          p_user_id: userId
+        });
+
+      if (rateLimitError) {
+        console.error("Rate limit check failed:", rateLimitError);
+
+        return Response.json(
+          { error: "Unable to verify AI request limit." },
+          { status: 500 }
+        );
+      }
+
+      if (!rateLimit.allowed) {
+        return Response.json(
+          {
+            error: "You have reached the limit of 5 AI requests per hour.",
+            retryAfterSeconds: rateLimit.retry_after_seconds
+          },
+          { status: 429 }
+        );
+      }
+
       const prompt = `
 You are WeatherTrip's AI itinerary assistant.
 
@@ -158,7 +189,7 @@ ${question.trim()}
 
 const limitedAnswer = answer.split(/\s+/).slice(0, 120).join(" ");
       
-        return Response.json({ answer });
+        return Response.json({ answer: limitedAnswer });
       } catch (error) {
         console.error("AI request failed:", error);
 
