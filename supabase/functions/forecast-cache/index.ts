@@ -2,8 +2,24 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
 
+function logBackendError(
+  event: string,
+  requestId: string,
+  details: Record<string, string | number | null> = {}
+) {
+  console.error(JSON.stringify({
+    level: "error",
+    function: "forecast-cache",
+    event,
+    requestId,
+    timestamp: new Date().toISOString(),
+    ...details,
+  }));
+}
+
 export default {
   fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
+    const requestId = crypto.randomUUID();
     if (req.method !== "POST") {
       return Response.json(
         { error: "Method not allowed." },
@@ -97,11 +113,15 @@ export default {
       );
 
     if (error) {
-      return Response.json(
-        { error: "Failed to save forecast cache." },
-        { status: 500 }
-      );
-    }
+  logBackendError("forecast_cache_upsert_failed", requestId, {
+    errorCode: error.code ?? "unknown",
+  });
+
+  return Response.json(
+    { error: "Failed to save forecast cache." },
+    { status: 500 }
+  );
+}
 
     return Response.json({
       success: true,

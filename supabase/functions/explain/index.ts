@@ -3,6 +3,20 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
 
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+function logBackendError(
+  event: string,
+  requestId: string,
+  details: Record<string, string | number | null> = {}
+) {
+  console.error(JSON.stringify({
+    level: "error",
+    function: "explain",
+    event,
+    requestId,
+    timestamp: new Date().toISOString(),
+    ...details,
+  }));
+}
 
 function getFallbackAnswer(
   question: string,
@@ -17,6 +31,7 @@ function getFallbackAnswer(
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
+      const requestId = crypto.randomUUID();
       if (req.method !== "POST") {
         return Response.json(
           { error: "Method not allowed." },
@@ -103,7 +118,9 @@ export default {
         });
 
       if (rateLimitError) {
-        console.error("Rate limit check failed:", rateLimitError);
+        logBackendError("rate_limit_check_failed", requestId, {
+  errorCode: rateLimitError.code ?? "unknown",
+});
 
         return Response.json(
           { error: "Unable to verify AI request limit." },
@@ -165,7 +182,9 @@ ${question.trim()}
         );
 
         if (!geminiResponse.ok) {
-  console.error("Gemini API error:", geminiResponse.status);
+  logBackendError("gemini_api_failed", requestId, {
+  httpStatus: geminiResponse.status,
+});
 
   return Response.json({
     answer: getFallbackAnswer(question, scoreReasons ?? [])
@@ -191,7 +210,9 @@ const limitedAnswer = answer.split(/\s+/).slice(0, 120).join(" ");
       
         return Response.json({ answer: limitedAnswer });
       } catch (error) {
-        console.error("AI request failed:", error);
+        logBackendError("ai_request_failed", requestId, {
+  errorName: error instanceof Error ? error.name : "UnknownError",
+});
 
         return Response.json(
           { error: "Unable to contact the AI service." },
