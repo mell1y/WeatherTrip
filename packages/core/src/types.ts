@@ -3,19 +3,11 @@
  * WeatherTrip Core
  * Shared data types used throughout the application.
  */
+import { ATTRACTION_CATEGORIES } from "@weathertrip/config";
 
 // Attraction categories based on the Johor attractions database
 export type Category =
-  | "Nature"
-  | "Adventure & Outdoor"
-  | "Wildlife & Animals"
-  | "Water & Beaches"
-  | "Culture & Heritage"
-  | "Religious Sites"
-  | "Entertainment"
-  | "Shopping"
-  | "Food & Dining"
-  | "Relaxation & Wellness";
+  (typeof ATTRACTION_CATEGORIES)[number];
 
 // Attraction environment
 export type ActivityEnvironment =

@@ -40,3 +40,6 @@ jobs:
 
       - name: Type-check API client
         run: pnpm --filter @weathertrip/api-client exec tsc --noEmit
+
+      - name: Type-check config
+        run: pnpm --filter @weathertrip/config exec tsc --noEmit

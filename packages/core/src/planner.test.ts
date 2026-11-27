@@ -549,3 +549,42 @@ it("should consider other scheduled activities when checking replacement budget"
 
 });    
 
+describe("Pace-based attraction selection", () => {
+  const attractions = Array.from(
+    { length: 5 },
+    (_, index) =>
+      createAttraction(
+        `PACE${index + 1}`,
+        `Attraction ${index + 1}`,
+        "indoor",
+        1 + index * 0.01,
+        103,
+        ["Nature"]
+      )
+  );
+
+  function getResult(pace: PlannerPreferences["pace"]) {
+    return evaluateAttractionsForTrip(
+      attractions,
+      rainyForecast,
+      { latitude: 1.0, longitude: 103.0 },
+      { ...preferences, pace }
+    );
+  }
+
+  it("selects up to 2 activities for relaxed pace", () => {
+    expect(getResult("relaxed").selectedAttractions).toHaveLength(2);
+  });
+
+  it("selects up to 3 activities for balanced pace", () => {
+    expect(getResult("balanced").selectedAttractions).toHaveLength(3);
+  });
+
+  it("selects up to 4 activities for intense pace", () => {
+    expect(getResult("intense").selectedAttractions).toHaveLength(4);
+  });
+
+  it("preserves the complete recommendation list", () => {
+    expect(getResult("relaxed").recommendedAttractions).toHaveLength(5);
+  });
+});

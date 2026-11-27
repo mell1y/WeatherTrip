@@ -9,9 +9,16 @@ import type {
 } from "./types";
 
 import { calculateWeatherSuitability } from "./engine";
+import {
+  PACE_ACTIVITY_COUNTS,
+  PLANNER_THRESHOLDS,
+} from "@weathertrip/config";
 
-export const REPLACEMENT_THRESHOLD = 35;
-export const MIN_REPLACEMENT_SCORE = 36;
+export const REPLACEMENT_THRESHOLD =
+  PLANNER_THRESHOLDS.replacement;
+
+export const MIN_REPLACEMENT_SCORE =
+  PLANNER_THRESHOLDS.minimumReplacementScore;
 
 export interface TripLocation {
   latitude: number;
@@ -42,6 +49,7 @@ export interface ItineraryReroutingResult {
 
 export interface AttractionPlanningResult {
   recommendedAttractions: EvaluatedAttraction[];
+  selectedAttractions: EvaluatedAttraction[];
   alternativeSuggestion: EvaluatedAttraction | null;
 }
 
@@ -157,9 +165,13 @@ export function evaluateAttractionsForTrip(
     });
 
   return {
-    recommendedAttractions,
-    alternativeSuggestion: null,
-  };
+  recommendedAttractions,
+  selectedAttractions: recommendedAttractions.slice(
+    0,
+    PACE_ACTIVITY_COUNTS[preferences.pace]
+  ),
+  alternativeSuggestion: null,
+};
 }
 
 /**

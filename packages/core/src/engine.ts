@@ -1,4 +1,9 @@
 
+import {
+  WEATHER_PENALTIES,
+  WEATHER_THRESHOLDS,
+} from "@weathertrip/config";
+
 import type {
   Attraction,
   Forecast,
@@ -18,24 +23,29 @@ export function calculateWeatherSuitability(
   let score = 100;
   const reasons: string[] = [];
 
-  const isRainy = forecast.rainProbability >= 60;
-  const isVeryRainy = forecast.rainProbability >= 80;
-  const isHot = forecast.temperature >= 33;
-  const isVeryHot = forecast.temperature >= 36;
-  const isWindy = forecast.windSpeed >= 30;
+  const isRainy =
+    forecast.rainProbability >= WEATHER_THRESHOLDS.rain;
+  const isVeryRainy =
+    forecast.rainProbability >= WEATHER_THRESHOLDS.heavyRain;
+  const isHot =
+    forecast.temperature >= WEATHER_THRESHOLDS.heat;
+  const isVeryHot =
+    forecast.temperature >= WEATHER_THRESHOLDS.extremeHeat;
+  const isWindy =
+    forecast.windSpeed >= WEATHER_THRESHOLDS.wind;
   const isThunderstorm = forecast.thunderstorm;
 
   // Thunderstorms have a separate impact on suitability.
   if (isThunderstorm) {
     if (attraction.environment === "outdoor") {
-      score -= 50;
+      score -= WEATHER_PENALTIES.thunderstorm.outdoor;
       reasons.push(
         "Thunderstorms may significantly affect outdoor activities."
       );
     }
 
     if (attraction.environment === "mixed") {
-      score -= 25;
+      score -= WEATHER_PENALTIES.thunderstorm.mixed;
       reasons.push(
         "Thunderstorms may affect outdoor sections."
       );
@@ -54,17 +64,21 @@ export function calculateWeatherSuitability(
   // Outdoor attractions are more weather-dependent.
   if (attraction.environment === "outdoor") {
     if (isRainy) {
-      score -= isVeryRainy ? 45 : 30;
+      score -= isVeryRainy
+        ? WEATHER_PENALTIES.outdoor.heavyRain
+        : WEATHER_PENALTIES.outdoor.rain;
       reasons.push("Rain may affect outdoor activities.");
     }
 
     if (isHot) {
-      score -= isVeryHot ? 20 : 10;
+      score -= isVeryHot
+        ? WEATHER_PENALTIES.outdoor.extremeHeat
+        : WEATHER_PENALTIES.outdoor.heat;
       reasons.push("Hot weather may reduce outdoor comfort.");
     }
 
     if (isWindy) {
-      score -= 15;
+      score -= WEATHER_PENALTIES.outdoor.wind;
       reasons.push("Strong winds may affect outdoor activities.");
     }
   }
@@ -72,22 +86,24 @@ export function calculateWeatherSuitability(
   // Mixed attractions may have both indoor and outdoor activities.
   if (attraction.environment === "mixed") {
     if (isVeryRainy) {
-      score -= 20;
+      score -= WEATHER_PENALTIES.mixed.heavyRain;
       reasons.push("Heavy rain may affect outdoor sections.");
     } else if (isRainy) {
-      score -= 10;
+      score -= WEATHER_PENALTIES.mixed.rain;
       reasons.push("Rain may affect some outdoor sections.");
     }
 
     if (isHot) {
-      score -= isVeryHot ? 10 : 5;
+      score -= isVeryHot
+        ? WEATHER_PENALTIES.mixed.extremeHeat
+        : WEATHER_PENALTIES.mixed.heat;
       reasons.push(
         "High temperatures may affect outdoor comfort."
       );
     }
 
     if (isWindy) {
-      score -= 5;
+      score -= WEATHER_PENALTIES.mixed.wind;
       reasons.push("Strong winds may affect outdoor sections.");
     }
   }
