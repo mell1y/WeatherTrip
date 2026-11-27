@@ -19,3 +19,4 @@ export const supabase = createClient(
 );
 
 export { getAttractions } from "./attractions";
+export { getCachedForecast } from "./forecastCache";
