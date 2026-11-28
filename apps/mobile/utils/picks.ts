@@ -1,4 +1,4 @@
-import { mockForecast } from '../mock/forecast';
+import { getRain } from './forecastStore';
 import type { Attraction } from '../types';
 
 export const RAIN_LIKELY = 50;
@@ -25,12 +25,11 @@ export function openStatus(a: Attraction): string {
 
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 
-// Worst rain chance in the next 3 hours
 function rainWindow() {
   const { hour } = nowKL();
-  let peak = { hour, rain: mockForecast[hour]?.rainProbability ?? 0 };
+  let peak = { hour, rain: getRain(hour) };
   for (let h = hour; h <= Math.min(hour + 2, 23); h++) {
-    const r = mockForecast[h]?.rainProbability ?? 0;
+    const r = getRain(h);
     if (r > peak.rain) peak = { hour: h, rain: r };
   }
   return peak;

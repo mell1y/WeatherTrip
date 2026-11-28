@@ -4,8 +4,10 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { usePlan } from '../../contexts/PlanContext';
 import { mockAttractions } from '../../mock/attractions';
 import { checkSlot, formatHour, rainAt, suggestHour } from '../../utils/plan';
+import { useForecastVersion } from '../../utils/forecastStore';
 
 export default function PlannerScreen() {
+  useForecastVersion();
   const { items, removeFromPlan, setHour } = usePlan();
 
   const rows = items

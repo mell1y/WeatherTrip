@@ -7,6 +7,7 @@ import { usePreferences } from '../../contexts/PreferencesContext';
 import { mockAttractions } from '../../mock/attractions';
 import type { Setting } from '../../types';
 import { score, whyLine } from '../../utils/picks';
+import { useForecastVersion } from '../../utils/forecastStore';
 
 type SettingFilter = 'all' | Setting;
 const CHIPS: { value: SettingFilter; label: string }[] = [
@@ -16,6 +17,7 @@ const CHIPS: { value: SettingFilter; label: string }[] = [
 ];
 
 export default function HomeScreen() {
+  useForecastVersion();
   const router = useRouter();
   const { setting, interests } = usePreferences();
   // null = follow the saved preference until the user taps a chip

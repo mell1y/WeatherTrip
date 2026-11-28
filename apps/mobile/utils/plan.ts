@@ -1,4 +1,4 @@
-import { mockForecast } from '../mock/forecast';
+import { getRain } from './forecastStore';
 import type { Attraction } from '../types';
 import { RAIN_LIKELY } from './picks';
 
@@ -10,7 +10,7 @@ const toMinutes = (hhmm: string) => {
 export const formatHour = (h: number) =>
   `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 
-export const rainAt = (hour: number) => mockForecast[hour]?.rainProbability ?? 0;
+export const rainAt = (hour: number) => getRain(hour);
 
 // A one-hour slot starting at `hour` must fit inside opening hours
 export function isOpenAt(a: Attraction, hour: number): boolean {

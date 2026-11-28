@@ -5,11 +5,13 @@ import { AlertsProvider } from '../../contexts/AlertsContext';
 import { LocationProvider } from '../../contexts/LocationContext';
 import { PlanProvider } from '../../contexts/PlanContext';
 import { PreferencesProvider } from '../../contexts/PreferencesContext';
+import ForecastLoader from '../../components/ForecastLoader';
 
 export default function TabLayout() {
   return (
     <PreferencesProvider>
       <LocationProvider>
+        <ForecastLoader />
         <PlanProvider>
           <AlertsProvider>
             <Tabs screenOptions={{ tabBarActiveTintColor: '#0ea5e9' }}>
