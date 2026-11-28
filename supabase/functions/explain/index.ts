@@ -18,6 +18,34 @@ function logBackendError(
   }));
 }
 
+const PRIVATE_FIELD_PATTERN =
+  /^(user|userid|username|useremail|userphone|userprofile|account|accountid|accountdetails|email|phone|phonenumber|latitude|longitude|lat|lon|lng|coordinates?|address|street|postalcode|postcode|location|origin|exactlocation|profile|profiles|notificationsettings|expopushtoken|accesstoken|refreshtoken|authorization|password|fullname|displayname)$/i;
+
+function removePrivateFields(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(removePrivateFields);
+  }
+
+  if (value !== null && typeof value === "object") {
+    const safeEntries = Object.entries(
+      value as Record<string, unknown>
+    )
+      .filter(([key]) =>
+        !PRIVATE_FIELD_PATTERN.test(
+          key.replace(/[_\-\s]/g, "")
+        )
+      )
+      .map(([key, nestedValue]) => [
+        key,
+        removePrivateFields(nestedValue),
+      ]);
+
+    return Object.fromEntries(safeEntries);
+  }
+
+  return value;
+}
+
 function getFallbackAnswer(
   question: string,
   scoreReasons: string[]
@@ -90,11 +118,13 @@ export default {
 }
        
 
-      const context = JSON.stringify({
-        itinerary,
-        forecast,
-        scoreReasons: scoreReasons ?? []
-      });
+      const context = JSON.stringify(
+  removePrivateFields({
+    itinerary,
+    forecast,
+    scoreReasons: scoreReasons ?? [],
+  })
+);
 
       if (context.length > 20000) {
         return Response.json(
@@ -121,6 +151,34 @@ export default {
         logBackendError("rate_limit_check_failed", requestId, {
   errorCode: rateLimitError.code ?? "unknown",
 });
+
+const PRIVATE_FIELD_PATTERN =
+  /^(user|userid|username|useremail|userphone|userprofile|account|accountid|accountdetails|email|phone|phonenumber|latitude|longitude|lat|lon|lng|coordinates?|address|street|postalcode|postcode|location|origin|exactlocation|profile|profiles|notificationsettings|expopushtoken|accesstoken|refreshtoken|authorization|password|fullname|displayname)$/i;
+
+function removePrivateFields(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(removePrivateFields);
+  }
+
+  if (value !== null && typeof value === "object") {
+    const safeEntries = Object.entries(
+      value as Record<string, unknown>
+    )
+      .filter(([key]) =>
+        !PRIVATE_FIELD_PATTERN.test(
+          key.replace(/[_\-\s]/g, "")
+        )
+      )
+      .map(([key, nestedValue]) => [
+        key,
+        removePrivateFields(nestedValue),
+      ]);
+
+    return Object.fromEntries(safeEntries);
+  }
+
+  return value;
+}
 
         return Response.json(
           { error: "Unable to verify AI request limit." },
