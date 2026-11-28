@@ -1,6 +1,7 @@
+
 import dotenv from "dotenv";
 import { resolve } from "node:path";
-import { createClient } from "@supabase/supabase-js";
+import { createWeatherTripClient } from "./client";
 
 dotenv.config({ path: resolve(process.cwd(), ".env") });
 
@@ -13,9 +14,46 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const supabase = createClient(
+export const supabase = createWeatherTripClient(
   supabaseUrl,
   supabaseAnonKey
 );
 
+export { createWeatherTripClient } from "./client";
 export { getAttractions } from "./attractions";
+
+export {
+  getCachedForecast,
+  getSampleForecast,
+  getForecastWithFallback,
+  saveForecastCache,
+} from "./forecastCache";
+
+export { getLiveForecast } from "./liveForecast";
+export { getWeatherForecast } from "./weather";
+
+export {
+  signUp,
+  signIn,
+  signOut,
+  getCurrentSession,
+  getCurrentUser,
+  onAuthStateChange,
+} from "./auth";
+
+export {
+  getNotificationSettings,
+  saveNotificationSettings,
+} from "./notifications";
+
+export {
+  getMyItineraries,
+  saveMyItinerary,
+  updateMyItinerary,
+  deleteMyItinerary,
+} from "./itineraries";
+
+export {
+  checkMyWeatherAlerts,
+  sendMyWeatherAlerts,
+} from "./weatherAlerts";

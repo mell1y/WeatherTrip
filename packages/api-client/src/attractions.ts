@@ -1,4 +1,3 @@
-
 import type {
   Attraction,
   AttractionSource,
@@ -7,10 +6,11 @@ import type {
   DayOfWeek,
 } from "@weathertrip/core";
 
-import { supabase } from "./index";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-export async function getAttractions(): Promise<Attraction[]> {
-  // Retrieve attractions
+export async function getAttractions(
+  supabase: SupabaseClient
+): Promise<Attraction[]> {
   const { data: attractionRows, error: attractionError } =
     await supabase.from("attractions").select("*");
 
@@ -20,7 +20,6 @@ export async function getAttractions(): Promise<Attraction[]> {
     );
   }
 
-  // Retrieve operating hours
   const { data: hoursRows, error: hoursError } =
     await supabase.from("attraction_operating_hours").select("*");
 
@@ -30,7 +29,6 @@ export async function getAttractions(): Promise<Attraction[]> {
     );
   }
 
-  // Retrieve attraction sources
   const { data: sourceRows, error: sourceError } =
     await supabase.from("attraction_sources").select("*");
 
@@ -40,7 +38,6 @@ export async function getAttractions(): Promise<Attraction[]> {
     );
   }
 
-  // Map database records into shared Attraction types
   return attractionRows.map((row): Attraction => {
     const operatingHours: OperatingHours[] = hoursRows
       .filter((hour) => hour.attraction_id === row.id)

@@ -496,11 +496,17 @@
     }
   },
   "functions": {
-    "explain": {
-      "enabled": true,
-      "verify_jwt": false,
-      "import_map": "./functions/explain/deno.json",
-      "entrypoint": "./functions/explain/index.ts"
-    }
+  "explain": {
+    "enabled": true,
+    "verify_jwt": false,
+    "import_map": "./functions/explain/deno.json",
+    "entrypoint": "./functions/explain/index.ts"
+  },
+  "scheduled-weather-alerts": {
+    "enabled": true,
+    "verify_jwt": false,
+    "import_map": "./functions/scheduled-weather-alerts/deno.json",
+    "entrypoint": "./functions/scheduled-weather-alerts/index.ts"
   }
+}
 }
