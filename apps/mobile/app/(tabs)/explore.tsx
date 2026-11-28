@@ -13,8 +13,8 @@ import { AttractionCard } from '../../components/AttractionCard';
 import { JohorMap } from '../../components/JohorMap';
 import { useLocation } from '../../contexts/LocationContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
-import { mockAttractions } from '../../mock/attractions';
 import type { Setting } from '../../types';
+import { useAttractions } from '../../utils/attractionsStore';
 import { DISTRICTS, distanceKm, type Point } from '../../utils/geo';
 
 type SettingFilter = 'all' | Setting;
@@ -34,6 +34,7 @@ function useDebounced<T>(value: T, delayMs: number): T {
 }
 
 export default function ExploreScreen() {
+  const attractions = useAttractions();
   const { interests } = usePreferences();
   const { coords, denied, loading, requestLocation } = useLocation();
   const [query, setQuery] = useState('');
@@ -45,7 +46,7 @@ export default function ExploreScreen() {
   const center: Point | null =
     coords ?? DISTRICTS.find((d) => d.name === district)?.center ?? null;
 
-  const visible = mockAttractions
+  const visible = attractions
     .filter(
       (a) =>
         interests.includes(a.interest) &&

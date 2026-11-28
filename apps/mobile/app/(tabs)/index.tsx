@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { AttractionCard } from '../../components/AttractionCard';
 import { usePreferences } from '../../contexts/PreferencesContext';
-import { mockAttractions } from '../../mock/attractions';
 import type { Setting } from '../../types';
-import { score, whyLine } from '../../utils/picks';
+import { useAttractions } from '../../utils/attractionsStore';
 import { useForecastVersion } from '../../utils/forecastStore';
+import { score, whyLine } from '../../utils/picks';
 
 type SettingFilter = 'all' | Setting;
 const CHIPS: { value: SettingFilter; label: string }[] = [
@@ -18,13 +18,14 @@ const CHIPS: { value: SettingFilter; label: string }[] = [
 
 export default function HomeScreen() {
   useForecastVersion();
+  const attractions = useAttractions();
   const router = useRouter();
   const { setting, interests } = usePreferences();
   // null = follow the saved preference until the user taps a chip
   const [override, setOverride] = useState<SettingFilter | null>(null);
   const filter: SettingFilter = override ?? setting;
 
-  const visible = mockAttractions
+  const visible = attractions
     .filter(
       (a) =>
         interests.includes(a.interest) && (filter === 'all' || a.setting === filter)

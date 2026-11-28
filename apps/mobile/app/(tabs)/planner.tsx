@@ -2,16 +2,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { usePlan } from '../../contexts/PlanContext';
-import { mockAttractions } from '../../mock/attractions';
-import { checkSlot, formatHour, rainAt, suggestHour } from '../../utils/plan';
+import { useAttractions } from '../../utils/attractionsStore';
 import { useForecastVersion } from '../../utils/forecastStore';
+import { checkSlot, formatHour, rainAt, suggestHour } from '../../utils/plan';
 
 export default function PlannerScreen() {
   useForecastVersion();
+  const attractions = useAttractions();
   const { items, removeFromPlan, setHour } = usePlan();
 
   const rows = items
-    .map((i) => ({ ...i, attraction: mockAttractions.find((a) => a.id === i.attractionId) }))
+    .map((i) => ({ ...i, attraction: attractions.find((a) => a.id === i.attractionId) }))
     .filter((r): r is typeof r & { attraction: NonNullable<typeof r.attraction> } =>
       Boolean(r.attraction)
     )

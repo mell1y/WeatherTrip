@@ -4,12 +4,13 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { AttractionCard } from '../../components/AttractionCard';
 import { usePlan } from '../../contexts/PlanContext';
 import { useSaved } from '../../contexts/SavedContext';
-import { mockAttractions } from '../../mock/attractions';
+import { useAttractions } from '../../utils/attractionsStore';
 
 export default function SavedScreen() {
+  const attractions = useAttractions();
   const { savedIds } = useSaved();
   const { inPlan, addToPlan, removeFromPlan } = usePlan();
-  const saved = mockAttractions.filter((a) => savedIds.includes(a.id));
+  const saved = attractions.filter((a) => savedIds.includes(a.id));
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
