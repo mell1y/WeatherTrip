@@ -195,7 +195,7 @@ ${question.trim()}
 
     try {
       const geminiResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:streamGenerateContent?alt=sse`,
         {
           method: "POST",
           headers: {
@@ -226,24 +226,23 @@ ${question.trim()}
         });
       }
 
-      const result = await geminiResponse.json();
-
-      const answer = result.candidates?.[0]?.content?.parts
-        ?.map((part: { text?: string }) => part.text ?? "")
-        .join("")
-        .trim();
-
-      if (!answer) {
-        logBackendError("gemini_empty_answer", requestId);
+            if (!geminiResponse.body) {
+        logBackendError("gemini_stream_missing", requestId);
 
         return Response.json({
           answer: getFallbackAnswer(question, safeScoreReasons),
         });
       }
 
-      const limitedAnswer = answer.split(/\s+/).slice(0, 120).join(" ");
-
-      return Response.json({ answer: limitedAnswer });
+      return new Response(geminiResponse.body, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
     } catch (error) {
       logBackendError("ai_request_failed", requestId, {
         errorName: error instanceof Error ? error.name : "UnknownError",
