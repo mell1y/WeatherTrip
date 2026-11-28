@@ -25,3 +25,8 @@ export interface Preferences {
     setting: Setting;
     interests: Interest[];
 }
+
+export interface PlanItem {
+  attractionId: string;
+  hour: number; // 0-23, Kuala Lumpur time
+}

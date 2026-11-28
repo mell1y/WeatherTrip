@@ -32,7 +32,14 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      [
+        "expo-location", 
+        {
+          "locationWhenInUsePermission": "Used to show weather and attractions near you."
+      }
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

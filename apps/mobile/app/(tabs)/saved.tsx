@@ -1,35 +1,55 @@
 // app/(tabs)/saved.tsx
-import { View, Text, FlatList, StyleSheet } from 'react-native';
-import { mockAttractions } from '../../mock/attractions';
+import { Ionicons } from '@expo/vector-icons';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { AttractionCard } from '../../components/AttractionCard';
-
-// Placeholder: replace with the real saved-items store once C provides it
-const PLACEHOLDER_SAVED = mockAttractions.slice(0, 1);
+import { usePlan } from '../../contexts/PlanContext';
+import { useSaved } from '../../contexts/SavedContext';
+import { mockAttractions } from '../../mock/attractions';
 
 export default function SavedScreen() {
+  const { savedIds } = useSaved();
+  const { inPlan, addToPlan, removeFromPlan } = usePlan();
+  const saved = mockAttractions.filter((a) => savedIds.includes(a.id));
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.heading}>Saved</Text>
-      <Text style={styles.note}>
-        Placeholder — this list is not yet persisted.
+    <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
+      <Text className="text-[22px] font-bold text-ink dark:text-ink-dark">Saved</Text>
+      <Text className="mb-4 mt-1 text-sm text-muted dark:text-muted-dark">
+        {saved.length} {saved.length === 1 ? 'place' : 'places'} · add them to your plan
       </Text>
       <FlatList
-        data={PLACEHOLDER_SAVED}
+        data={saved}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <AttractionCard attraction={item} />}
+        renderItem={({ item }) => {
+          const added = inPlan(item.id);
+          return (
+            <View className="mb-2">
+              <AttractionCard attraction={item} />
+              <Pressable
+                onPress={() => (added ? removeFromPlan(item.id) : addToPlan(item))}
+                className={`-mt-1 flex-row items-center justify-center gap-1.5 rounded-lg py-2 ${
+                  added ? 'bg-surface dark:bg-surface-dark' : 'bg-brand'
+                }`}
+              >
+                <Ionicons
+                  name={added ? 'checkmark-circle' : 'add-circle-outline'}
+                  size={18}
+                  color={added ? '#0ea5e9' : '#fff'}
+                />
+                <Text className={added ? 'text-brand' : 'text-white'}>
+                  {added ? 'In plan · tap to remove' : 'Add to plan'}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        }}
         ListEmptyComponent={
-          <Text style={styles.empty}>Nothing saved yet.</Text>
+          <Text className="mt-6 px-6 text-center text-muted dark:text-muted-dark">
+            Nothing saved yet. Tap the bookmark on a place in Home or Explore.
+          </Text>
         }
-        contentContainerStyle={styles.list}
+        contentContainerStyle={{ paddingBottom: 24 }}
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16 },
-  heading: { fontSize: 22, fontWeight: '700', marginBottom: 4 },
-  note: { fontSize: 13, color: '#999', marginBottom: 16, fontStyle: 'italic' },
-  list: { paddingBottom: 24 },
-  empty: { textAlign: 'center', color: '#888', marginTop: 24 },
-});
