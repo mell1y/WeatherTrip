@@ -5,6 +5,8 @@ import {
   findWeatherReplacement,
   rerouteItinerary,
   evaluateAttractionsForTrip,
+  estimateTravelTimeMinutes,
+  estimateTravelBetweenAttractions,
 } from "./planner";
 
 import type {
@@ -545,7 +547,94 @@ it("should consider other scheduled activities when checking replacement budget"
   expect(result.revisedActivities[0]).toBeNull();
   expect(result.revisedActivities[1]?.attraction.id).toBe("A2");
 });
+it("should estimate driving time based on distance", () => {
+  expect(estimateTravelTimeMinutes(10)).toBe(20);
+  expect(estimateTravelTimeMinutes(0)).toBe(0);
+});
+it("should reject an attraction if estimated arrival is after closing time", () => {
+  const attraction = createAttraction(
+    "A1",
+    "Indoor Museum",
+    "indoor",
+    1.1,
+    103.0
+  );
 
+  attraction.operatingHours = [
+    {
+      id: "OH1",
+      days: ["Tuesday"],
+      openTime: "09:00",
+      closeTime: "12:00",
+      isClosed: false,
+      notes: null,
+    },
+  ];
+
+  const result = evaluateAttractionsForTrip(
+    [attraction],
+    {
+      ...rainyForecast,
+      datetime: "2026-11-17T03:45:00Z",
+    },
+    { latitude: 1.0, longitude: 103.0 },
+    preferences
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(0);
+});
+it("should reject a replacement if estimated arrival is after closing time", () => {
+  const original = createAttraction(
+    "A1",
+    "Outdoor Park",
+    "outdoor",
+    1.0,
+    103.0
+  );
+
+  const replacement = createAttraction(
+    "A2",
+    "Indoor Museum",
+    "indoor",
+    1.1,
+    103.0
+  );
+
+  replacement.operatingHours = [
+    {
+      id: "OH1",
+      days: ["Tuesday"],
+      openTime: "09:00",
+      closeTime: "12:00",
+      isClosed: false,
+      notes: null,
+    },
+  ];
+
+  const result = findWeatherReplacement(
+    original,
+    [original, replacement],
+    {
+      ...rainyForecast,
+      datetime: "2026-11-17T03:45:00Z",
+    },
+    preferences
+  );
+
+  expect(result).toBeNull();
+});
+
+it("should estimate travel time between two attractions", () => {
+  const travelTime = estimateTravelBetweenAttractions(
+    { latitude: 1.0, longitude: 103.0 },
+    { latitude: 1.1, longitude: 103.0 }
+  );
+
+  expect(travelTime).toBeGreaterThan(0);
+  expect(travelTime).toBe(
+    estimateTravelTimeMinutes(11.1195)
+  );
+});
 
 });    
 

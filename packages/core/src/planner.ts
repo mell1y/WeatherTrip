@@ -12,6 +12,28 @@ import { calculateWeatherSuitability } from "./engine";
 
 export const REPLACEMENT_THRESHOLD = 35;
 export const MIN_REPLACEMENT_SCORE = 36;
+// Estimated driving-time settings.
+export const ROAD_DISTANCE_FACTOR = 1.3;
+export const AVERAGE_DRIVING_SPEED_KMH = 40;
+
+/**
+ * Estimates driving time from straight-line distance.
+ * This is an estimate, not live navigation data.
+ */
+export function estimateTravelTimeMinutes(
+  distanceKm: number
+): number {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) {
+    throw new Error("Distance must be a non-negative number.");
+  }
+
+  const estimatedRoadDistance =
+    distanceKm * ROAD_DISTANCE_FACTOR;
+
+  return Math.ceil(
+    (estimatedRoadDistance / AVERAGE_DRIVING_SPEED_KMH) * 60
+  );
+}
 
 export interface TripLocation {
   latitude: number;
@@ -22,6 +44,7 @@ export interface EvaluatedAttraction {
   attraction: Attraction;
   suitability: SuitabilityResult;
   distanceKm: number;
+    estimatedTravelTimeMinutes: number;
 }
 
 export interface ScheduledActivity {
@@ -75,6 +98,17 @@ function calculateDistance(
 
   return earthRadiusKm * c;
 }
+/**
+ * Estimates driving time between two attractions.
+ */
+export function estimateTravelBetweenAttractions(
+  from: TripLocation,
+  to: TripLocation
+): number {
+  const distanceKm = calculateDistance(from, to);
+
+  return estimateTravelTimeMinutes(distanceKm);
+}
 
 /**
  * Uses spendingMax as the estimated total cost.
@@ -95,23 +129,47 @@ function isWithinBudget(
  */
 function isAttractionOpenOnDate(
   attraction: Attraction,
-  forecast: Forecast
+  forecast: Forecast,
+  travelTimeMinutes = 0
 ): boolean {
-  // Allow Nature attractions when operating hours are unavailable.
   if (attraction.operatingHours.length === 0) {
     return attraction.categories.includes("Nature");
   }
 
+  const arrivalTime = new Date(
+    new Date(forecast.datetime).getTime() +
+    travelTimeMinutes * 60 * 1000
+  );
+
   const day = new Intl.DateTimeFormat("en-US", {
     weekday: "long",
     timeZone: forecast.timezone,
-  }).format(new Date(forecast.datetime)) as DayOfWeek;
+  }).format(arrivalTime) as DayOfWeek;
+
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: forecast.timezone,
+  }).format(arrivalTime);
 
   const operatingHours = attraction.operatingHours.find(
     (hours) => hours.days.includes(day)
   );
 
-  return operatingHours !== undefined && !operatingHours.isClosed;
+  if (
+    !operatingHours ||
+    operatingHours.isClosed ||
+    !operatingHours.openTime ||
+    !operatingHours.closeTime
+  ) {
+    return false;
+  }
+
+  return (
+    time >= operatingHours.openTime &&
+    time < operatingHours.closeTime
+  );
 }
 
 /**
@@ -125,26 +183,36 @@ export function evaluateAttractionsForTrip(
   preferences: PlannerPreferences
 ): AttractionPlanningResult {
   const evaluatedAttractions: EvaluatedAttraction[] =
-    attractions.map((attraction) => ({
+  attractions.map((attraction) => {
+    const distanceKm = calculateDistance(
+      tripLocation,
+      {
+        latitude: attraction.latitude,
+        longitude: attraction.longitude,
+      }
+    );
+
+    return {
       attraction,
       suitability: calculateWeatherSuitability(
         attraction,
         forecast
       ),
-      distanceKm: calculateDistance(
-        tripLocation,
-        {
-          latitude: attraction.latitude,
-          longitude: attraction.longitude,
-        }
-      ),
-    }));
+      distanceKm,
+      estimatedTravelTimeMinutes:
+        estimateTravelTimeMinutes(distanceKm),
+    };
+  });
 
   const recommendedAttractions = evaluatedAttractions
     .filter((item) => item.suitability.score > 0)
     .filter((item) =>
-      isAttractionOpenOnDate(item.attraction, forecast)
-    )
+  isAttractionOpenOnDate(
+    item.attraction,
+    forecast,
+    item.estimatedTravelTimeMinutes
+  )
+)
     .filter((item) =>
       isWithinBudget(item.attraction, preferences.budget)
     )
@@ -196,13 +264,30 @@ export function findWeatherReplacement(
           longitude: attraction.longitude,
         }
       ),
+
+      estimatedTravelTimeMinutes: estimateTravelTimeMinutes(
+  calculateDistance(
+    {
+      latitude: originalAttraction.latitude,
+      longitude: originalAttraction.longitude,
+    },
+    {
+      latitude: attraction.latitude,
+      longitude: attraction.longitude,
+    }
+  )
+),
     }))
     .filter(
       (item) =>
         item.suitability.score >= MIN_REPLACEMENT_SCORE
     )
     .filter((item) =>
-      isAttractionOpenOnDate(item.attraction, forecast)
+      isAttractionOpenOnDate(
+  item.attraction,
+  forecast,
+  item.estimatedTravelTimeMinutes
+)
     )
     .filter((item) =>
       isWithinBudget(item.attraction, remainingBudget)
