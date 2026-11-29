@@ -1,6 +1,7 @@
 // app/(tabs)/planner.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { FlatList, Pressable, Text, View } from 'react-native';
+import { ExplainPlan } from '../../components/ExplainPlan';
 import { usePlan } from '../../contexts/PlanContext';
 import { useAttractions } from '../../utils/attractionsStore';
 import { useForecastVersion } from '../../utils/forecastStore';
@@ -28,6 +29,7 @@ export default function PlannerScreen() {
       <FlatList
         data={rows}
         keyExtractor={(r) => r.attractionId}
+        ListHeaderComponent={<ExplainPlan />}
         renderItem={({ item: r }) => {
           const warning = checkSlot(r.attraction, r.hour);
           return (
