@@ -1,7 +1,6 @@
 // app/(tabs)/_layout.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import AttractionsLoader from '../../components/AttractionsLoader';
 import ForecastLoader from '../../components/ForecastLoader';
 import { AlertsProvider } from '../../contexts/AlertsContext';
 import { LocationProvider } from '../../contexts/LocationContext';
@@ -11,7 +10,6 @@ export default function TabLayout() {
   return (
     <LocationProvider>
       <ForecastLoader />
-      <AttractionsLoader />
       <PlanProvider>
         <AlertsProvider>
           <Tabs screenOptions={{ tabBarActiveTintColor: '#0ea5e9' }}>

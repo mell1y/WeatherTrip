@@ -1,4 +1,3 @@
-
 import type {
   Attraction,
   AttractionSource,
@@ -12,9 +11,16 @@ import type { ApiClient } from "./client";
 export async function getAttractions(
   supabase: ApiClient
 ): Promise<Attraction[]> {
-    // Retrieve attractions
-  const { data: attractionRows, error: attractionError } =
-    await supabase.from("attractions").select("*");
+  // Run the three queries at the same time
+  const [attractionsRes, hoursRes, sourcesRes] = await Promise.all([
+    supabase.from("attractions").select("*"),
+    supabase.from("attraction_operating_hours").select("*"),
+    supabase.from("attraction_sources").select("*"),
+  ]);
+
+  const { data: attractionRows, error: attractionError } = attractionsRes;
+  const { data: hoursRows, error: hoursError } = hoursRes;
+  const { data: sourceRows, error: sourceError } = sourcesRes;
 
   if (attractionError) {
     throw new Error(
@@ -22,19 +28,11 @@ export async function getAttractions(
     );
   }
 
-  // Retrieve operating hours
-  const { data: hoursRows, error: hoursError } =
-    await supabase.from("attraction_operating_hours").select("*");
-
   if (hoursError) {
     throw new Error(
       `Failed to retrieve operating hours: ${hoursError.message}`
     );
   }
-
-  // Retrieve attraction sources
-  const { data: sourceRows, error: sourceError } =
-    await supabase.from("attraction_sources").select("*");
 
   if (sourceError) {
     throw new Error(
