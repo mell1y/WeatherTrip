@@ -1,9 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
 import type { Attraction, PlanItem } from '../types';
 import { suggestHour } from '../utils/plan';
+import { useAuth } from './AuthContext';
 
 const STORAGE_KEY = '@weather-trip/plan';
+const TITLE = 'My Daily Plan';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (id: string) => UUID.test(id);
 
 interface PlanContextValue {
   items: PlanItem[];
@@ -16,9 +21,15 @@ interface PlanContextValue {
 const PlanContext = createContext<PlanContextValue | undefined>(undefined);
 
 export function PlanProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
+
   const [items, setItems] = useState<PlanItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [remoteReady, setRemoteReady] = useState(false);
+  const rowId = useRef<string | null>(null);
 
+  // Load the local copy once
   useEffect(() => {
     (async () => {
       try {
@@ -35,12 +46,81 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  // Keep the local copy up to date
   useEffect(() => {
     if (!loaded) return;
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items)).catch((e) =>
       console.warn('Failed to save plan', e)
     );
   }, [items, loaded]);
+
+  // On sign-in: fetch the cloud plan. Cloud wins if it has items; otherwise upload local.
+  useEffect(() => {
+    if (!loaded || !supabase) return;
+    if (!userId) {
+      rowId.current = null;
+      setRemoteReady(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('itineraries')
+          .select('id, plan')
+          .eq('user_id', userId)
+          .eq('title', TITLE)
+          .order('updated_at', { ascending: false })
+          .limit(1);
+        if (error) throw error;
+        if (cancelled) return;
+
+        const row = data?.[0];
+        if (row) {
+          rowId.current = row.id;
+          const remote = (row.plan?.items ?? []) as PlanItem[];
+          if (remote.length > 0) setItems(remote);
+        }
+        setRemoteReady(true);
+      } catch (e) {
+        console.warn('Plan load failed, keeping local copy', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, loaded]);
+
+  // Push changes to Supabase (debounced)
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !userId || !remoteReady) return;
+    const t = setTimeout(async () => {
+      try {
+        const plan = { items: items.filter((i) => isUuid(i.attractionId)) };
+        const now = new Date().toISOString();
+        if (rowId.current) {
+          const { error } = await client
+            .from('itineraries')
+            .update({ plan, updated_at: now })
+            .eq('id', rowId.current);
+          if (error) throw error;
+        } else {
+          if (plan.items.length === 0) return; // nothing worth creating a row for
+          const { data, error } = await client
+            .from('itineraries')
+            .insert({ user_id: userId, title: TITLE, plan })
+            .select('id')
+            .single();
+          if (error) throw error;
+          rowId.current = data.id;
+        }
+      } catch (e) {
+        console.warn('Plan write failed (kept locally)', e);
+      }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [items, userId, remoteReady]);
 
   const inPlan = (id: string) => items.some((i) => i.attractionId === id);
 
