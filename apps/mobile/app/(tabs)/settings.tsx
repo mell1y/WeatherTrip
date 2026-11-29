@@ -1,5 +1,6 @@
 // app/(tabs)/settings.tsx
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { AccountSection } from '../../components/AccountSection';
 import { WeatherAlertsToggle } from '../../components/WeatherAlertsToggle';
 import { usePreferences } from '../../contexts/PreferencesContext';
 import type { Interest, Setting } from '../../types';
@@ -35,6 +36,9 @@ export default function SettingsScreen() {
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
     >
       <Text className="text-[22px] font-bold text-ink dark:text-ink-dark">Settings</Text>
+
+      <SectionTitle>Account</SectionTitle>
+      <AccountSection />
 
       <SectionTitle>Preferred setting</SectionTitle>
       <View className="flex-row gap-2">
