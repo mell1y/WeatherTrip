@@ -91,6 +91,13 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     };
   }, [userId, loaded]);
 
+    // Clear the plan when the user signs out or deletes the account
+  const prevUser = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevUser.current && !userId) setItems([]);
+    prevUser.current = userId;
+  }, [userId]);
+
   // Push changes to Supabase (debounced)
   useEffect(() => {
     const client = supabase;

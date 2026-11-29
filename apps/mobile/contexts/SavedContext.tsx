@@ -94,6 +94,13 @@ export function SavedProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, isLoading]);
 
+    // Clear the list when the user signs out or deletes the account
+  const prevUser = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevUser.current && !userId) setSavedIds([]);
+    prevUser.current = userId;
+  }, [userId]);
+
   const isSaved = (id: string) => savedIds.includes(id);
 
   const toggleSaved = (id: string) => {
