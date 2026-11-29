@@ -6,3 +6,4 @@ export {
   getSampleForecast,
   getForecastWithFallback,
 } from "./forecastCache";
+export { fetchOpenMeteoForecast } from "./openMeteo";
