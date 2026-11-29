@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 
 export function AccountSection() {
-  const { session, loading, available, signIn, signUp, signOut } = useAuth();
+  const { session, loading, available, signIn, signUp, signOut, deleteAccount } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,12 +18,34 @@ export function AccountSection() {
   }
   if (loading) return <ActivityIndicator />;
 
+  const confirmDelete = () =>
+    Alert.alert(
+      'Delete account?',
+      'This permanently deletes your account and your saved places. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            const err = await deleteAccount();
+            setBusy(false);
+            if (err) Alert.alert('Could not delete account', err);
+          },
+        },
+      ]
+    );
+
   if (session) {
     return (
       <View className="rounded-lg border border-line bg-surface p-3 dark:border-line-dark dark:bg-surface-dark">
         <Text className="text-ink dark:text-ink-dark">Signed in as {session.user.email}</Text>
         <Pressable onPress={signOut} className="mt-3 rounded-lg bg-surface py-2 dark:bg-surface-dark">
           <Text className="text-center text-brand">Sign out</Text>
+        </Pressable>
+        <Pressable disabled={busy} onPress={confirmDelete} className="mt-1 rounded-lg py-2">
+          <Text className="text-center text-red-500">{busy ? 'Deleting...' : 'Delete account'}</Text>
         </Pressable>
       </View>
     );
@@ -59,11 +81,7 @@ export function AccountSection() {
       />
       {message && <Text className="mb-2 text-sm text-amber-600">{message}</Text>}
       <View className="flex-row gap-2">
-        <Pressable
-          disabled={busy}
-          onPress={() => run(signIn)}
-          className="flex-1 rounded-lg bg-brand py-2"
-        >
+        <Pressable disabled={busy} onPress={() => run(signIn)} className="flex-1 rounded-lg bg-brand py-2">
           <Text className="text-center text-white">{busy ? '...' : 'Sign in'}</Text>
         </Pressable>
         <Pressable

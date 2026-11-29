@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -9,9 +10,13 @@ type AuthCtx = {
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<string | null>;
 };
 
 const Ctx = createContext<AuthCtx | null>(null);
+
+// Local data tied to the account; cleared after deletion
+const LOCAL_KEYS = ['@weather-trip/saved', '@weather-trip/plan'];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -46,8 +51,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase?.auth.signOut();
   };
 
+  const deleteAccount = async () => {
+    if (!supabase) return 'Supabase is not configured.';
+    const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+    if (error) return error.message;
+    await AsyncStorage.multiRemove(LOCAL_KEYS).catch(() => {});
+    await supabase.auth.signOut({ scope: 'local' });
+    return null;
+  };
+
   return (
-    <Ctx.Provider value={{ session, loading, available: !!supabase, signIn, signUp, signOut }}>
+    <Ctx.Provider
+      value={{ session, loading, available: !!supabase, signIn, signUp, signOut, deleteAccount }}
+    >
       {children}
     </Ctx.Provider>
   );
