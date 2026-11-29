@@ -204,15 +204,15 @@ export function evaluateAttractionsForTrip(
     };
   });
 
-  const recommendedAttractions = evaluatedAttractions
+    const recommendedAttractions = evaluatedAttractions
     .filter((item) => item.suitability.score > 0)
     .filter((item) =>
-  isAttractionOpenOnDate(
-    item.attraction,
-    forecast,
-    item.estimatedTravelTimeMinutes
-  )
-)
+      isAttractionOpenOnDate(
+        item.attraction,
+        forecast,
+        item.estimatedTravelTimeMinutes
+      )
+    )
     .filter((item) =>
       isWithinBudget(item.attraction, preferences.budget)
     )
@@ -222,7 +222,12 @@ export function evaluateAttractionsForTrip(
       }
 
       return a.distanceKm - b.distanceKm;
-    });
+    })
+    .slice(0, {
+      relaxed: 2,
+      balanced: 3,
+      intense: 4,
+    }[preferences.pace]);
 
   return {
     recommendedAttractions,

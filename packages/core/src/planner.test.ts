@@ -503,6 +503,73 @@ it("should reject attractions with unknown costs", () => {
 });
 
 
+it("should limit relaxed pace to 2 attractions", () => {
+  const attractions = Array.from({ length: 5 }, (_, i) =>
+    createAttraction(
+      `R${i}`,
+      `Nature Attraction ${i}`,
+      "indoor",
+      1.0 + i * 0.001,
+      103.0,
+      ["Nature"]
+    )
+  );
+
+  const result = evaluateAttractionsForTrip(
+    attractions,
+    { ...rainyForecast, rainProbability: 0 },
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, pace: "relaxed" }
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(2);
+});
+
+it("should limit balanced pace to 3 attractions", () => {
+  const attractions = Array.from({ length: 5 }, (_, i) =>
+    createAttraction(
+      `B${i}`,
+      `Nature Attraction ${i}`,
+      "indoor",
+      1.0 + i * 0.001,
+      103.0,
+      ["Nature"]
+    )
+  );
+
+  const result = evaluateAttractionsForTrip(
+    attractions,
+    { ...rainyForecast, rainProbability: 0 },
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, pace: "balanced" }
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(3);
+});
+
+it("should limit intense pace to 4 attractions", () => {
+  const attractions = Array.from({ length: 5 }, (_, i) =>
+    createAttraction(
+      `I${i}`,
+      `Nature Attraction ${i}`,
+      "indoor",
+      1.0 + i * 0.001,
+      103.0,
+      ["Nature"]
+    )
+  );
+
+  const result = evaluateAttractionsForTrip(
+    attractions,
+    { ...rainyForecast, rainProbability: 0 },
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, pace: "intense" }
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(4);
+});
+
+
 it("should consider other scheduled activities when checking replacement budget", () => {
   const original = createAttraction(
     "A1",
