@@ -59,6 +59,19 @@ function getFallbackAnswer(
   return "I couldn't connect to the AI service right now. Please try again later for an explanation of your itinerary.";
 }
 
+
+function getDemoAnswer(scoreReasons: string[]): string {
+  if (scoreReasons.length > 0) {
+    const reasons = scoreReasons
+      .slice(0, 3)
+      .map((reason) => reason.slice(0, 180))
+      .join(", ");
+
+    return `Welcome to the WeatherTrip demo! Your itinerary is assessed using the supplied weather and suitability information: ${reasons}. This is a sample explanation generated in demo mode.`;
+  }
+
+  return "Welcome to the WeatherTrip demo! WeatherTrip considers your itinerary and weather forecast when explaining your trip's suitability. This is a sample explanation generated in demo mode.";
+}
 export default {
   fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
     const requestId = crypto.randomUUID();
@@ -81,7 +94,14 @@ export default {
       );
     }
 
-    const { question, itinerary, forecast, scoreReasons } = body;
+    const { question, itinerary, forecast, scoreReasons, demoMode } = body;
+
+    if (demoMode !== undefined && typeof demoMode !== "boolean") {
+      return Response.json(
+        { error: "Demo mode must be a boolean." },
+        { status: 400 }
+      );
+    }
 
     if (
       typeof question !== "string" ||
@@ -113,17 +133,7 @@ export default {
 
     const safeScoreReasons: string[] = scoreReasons ?? [];
 
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
-
-    if (!apiKey) {
-      logBackendError("gemini_api_key_missing", requestId);
-
-      return Response.json({
-        answer: getFallbackAnswer(question, safeScoreReasons),
-      });
-    }
-
-    const context = JSON.stringify(
+const context = JSON.stringify(
       removePrivateFields({
         itinerary,
         forecast,
@@ -173,6 +183,21 @@ export default {
       );
     }
 
+    if (demoMode === true) {
+      return Response.json({
+        answer: getDemoAnswer(safeScoreReasons),
+      });
+    }
+
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+
+    if (!apiKey) {
+      logBackendError("gemini_api_key_missing", requestId);
+
+      return Response.json({
+        answer: getFallbackAnswer(question, safeScoreReasons),
+      });
+    }
     const prompt = `
 You are WeatherTrip's AI itinerary assistant.
 
