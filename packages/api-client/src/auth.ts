@@ -40,3 +40,11 @@ export function onAuthStateChange(
 
   return () => data.subscription.unsubscribe();
 }
+
+export async function deleteAccount(
+  supabase: SupabaseClient
+): Promise<{ data: unknown; error: Error | null }> {
+  return supabase.functions.invoke("delete-account", {
+    method: "POST",
+  });
+}
