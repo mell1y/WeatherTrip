@@ -12,12 +12,11 @@ import { useAttractionsReady } from '../utils/attractionsStore';
 function RootNavigator() {
   const prefs = usePreferences();
   const saved = useSaved();
-  const { session, guest, loading, available } = useAuth();
-  const attractionsReady = useAttractionsReady();
+  const { gateCleared, loading, available } = useAuth();  const attractionsReady = useAttractionsReady();
   const segments = useSegments();
   const router = useRouter();
 
-  const needsLogin = available && !session && !guest;
+  const needsLogin = available && !gateCleared;  
   const onLogin = segments[0] === 'login';
 
   useEffect(() => {

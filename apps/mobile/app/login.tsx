@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function LoginScreen() {
-  const { signIn, signUp, continueAsGuest } = useAuth();
+  const { session, signIn, signUp, continueAsGuest, continueAsSession } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  // On success the root layout sees the new session and moves on to the tabs
   const run = async (fn: typeof signIn) => {
     setBusy(true);
     setMessage(await fn(email.trim(), password));
@@ -29,6 +28,12 @@ export default function LoginScreen() {
       <Text className="mb-6 mt-1 text-base text-muted dark:text-muted-dark">
         Sign in to sync your saved places and plan across devices.
       </Text>
+
+      {session && (
+        <Pressable onPress={continueAsSession} className="mb-4 items-center rounded-lg bg-brand py-3">
+          <Text className="font-semibold text-white">Continue as {session.user.email}</Text>
+        </Pressable>
+      )}
 
       <TextInput
         value={email}
@@ -54,12 +59,14 @@ export default function LoginScreen() {
       <Pressable
         disabled={busy}
         onPress={() => run(signIn)}
-        className="items-center rounded-lg bg-brand py-3"
+        className={`items-center rounded-lg py-3 ${session ? 'bg-surface dark:bg-surface-dark' : 'bg-brand'}`}
       >
         {busy ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color="#0ea5e9" />
         ) : (
-          <Text className="font-semibold text-white">Sign in</Text>
+          <Text className={`font-semibold ${session ? 'text-brand' : 'text-white'}`}>
+            {session ? 'Sign in as someone else' : 'Sign in'}
+          </Text>
         )}
       </Pressable>
 

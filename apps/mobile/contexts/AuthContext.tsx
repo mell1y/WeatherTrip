@@ -5,34 +5,26 @@ import { supabase } from '../lib/supabase';
 
 type AuthCtx = {
   session: Session | null;
-  guest: boolean; // chose "continue without an account"
+  gateCleared: boolean; // passed the login screen this launch (memory only)
   loading: boolean;
   available: boolean; // false when Supabase isn't configured
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<string | null>;
-  continueAsGuest: () => Promise<void>;
+  continueAsGuest: () => void;
+  continueAsSession: () => void;
 };
 
 const Ctx = createContext<AuthCtx | null>(null);
 
-const GUEST_KEY = '@weather-trip/guest';
 // Local data tied to the account; cleared after deletion
 const LOCAL_KEYS = ['@weather-trip/saved', '@weather-trip/plan'];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [sessionLoading, setSessionLoading] = useState(!!supabase);
-  const [guest, setGuest] = useState(false);
-  const [guestLoaded, setGuestLoaded] = useState(false);
-
-  useEffect(() => {
-    AsyncStorage.getItem(GUEST_KEY)
-      .then((v) => setGuest(v === 'true'))
-      .catch(() => {})
-      .finally(() => setGuestLoaded(true));
-  }, []);
+  const [gateCleared, setGateCleared] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -40,20 +32,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setSessionLoading(false);
     });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === 'SIGNED_OUT') setGateCleared(false);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const forgetGuest = async () => {
-    setGuest(false);
-    await AsyncStorage.removeItem(GUEST_KEY).catch(() => {});
-  };
-
-  // Each returns an error message, or null on success
   const signIn = async (email: string, password: string) => {
     if (!supabase) return 'Supabase is not configured.';
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return error ? error.message : null;
+    if (error) return error.message;
+    setGateCleared(true);
+    return null;
   };
 
   const signUp = async (email: string, password: string) => {
@@ -61,11 +52,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) return error.message;
     if (!data.session) return 'Check your email to confirm your account, then sign in.';
+    setGateCleared(true);
     return null;
   };
 
   const signOut = async () => {
-    await forgetGuest();
+    setGateCleared(false);
     await supabase?.auth.signOut();
   };
 
@@ -74,28 +66,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
     if (error) return error.message;
     await AsyncStorage.multiRemove(LOCAL_KEYS).catch(() => {});
-    await forgetGuest();
+    setGateCleared(false);
     await supabase.auth.signOut({ scope: 'local' });
     return null;
   };
 
-  const continueAsGuest = async () => {
-    setGuest(true);
-    await AsyncStorage.setItem(GUEST_KEY, 'true').catch(() => {});
-  };
+  const continueAsGuest = () => setGateCleared(true);
+  const continueAsSession = () => setGateCleared(true);
 
   return (
     <Ctx.Provider
       value={{
         session,
-        guest,
-        loading: sessionLoading || !guestLoaded,
+        gateCleared,
+        loading: sessionLoading,
         available: !!supabase,
         signIn,
         signUp,
         signOut,
         deleteAccount,
         continueAsGuest,
+        continueAsSession,
       }}
     >
       {children}
