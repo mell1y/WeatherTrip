@@ -1,9 +1,10 @@
 // app/_layout.tsx
 import { Stack } from 'expo-router';
-import '../global.css';
 import { LoadingScreen } from '../components/LoadingScreen';
+import { AuthProvider } from '../contexts/AuthContext';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext';
 import { SavedProvider, useSaved } from '../contexts/SavedContext';
+import '../global.css';
 
 function RootNavigator() {
   const prefs = usePreferences();
@@ -21,9 +22,11 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <PreferencesProvider>
-      <SavedProvider>
-        <RootNavigator />
-      </SavedProvider>
+      <AuthProvider>
+        <SavedProvider>
+          <RootNavigator />
+        </SavedProvider>
+      </AuthProvider>
     </PreferencesProvider>
   );
 }
