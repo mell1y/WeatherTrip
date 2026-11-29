@@ -48,7 +48,7 @@ function createAttraction(
 
 // Sample forecast for testing.
 const rainyForecast: Forecast = {
-  datetime: "2026-11-17T12:00:00",
+  datetime: "2026-11-17T04:00:00Z",
   temperature: 30,
   rainProbability: 90,
   windSpeed: 10,
