@@ -10,8 +10,12 @@ interface AttractionCardProps {
   note?: string;
 }
 
-// Stops Android from clipping the last character of wide mono text
-const MONO_FIX = { paddingRight: 6, includeFontPadding: false } as const;
+// Android can measure wide mono text with a fallback font before the real
+// font loads, clipping the last characters. Mono width is predictable, so
+// reserve it explicitly (text-xs = 12px, ~0.65em per char incl. spacing).
+const MONO_CHAR_W = 12 * 0.65;
+const monoWidth = (s: string) => Math.ceil(s.length * MONO_CHAR_W);
+const MONO_FIX = { paddingRight: 4, includeFontPadding: false } as const;
 
 function formatPrice(priceMYR: number): string {
   return priceMYR === 0 ? 'Free' : `RM ${priceMYR}`;
@@ -19,9 +23,12 @@ function formatPrice(priceMYR: number): string {
 
 function Tag({ label }: { label: string }) {
   return (
-    <View className="rounded-full bg-screen px-2.5 py-0.5 dark:bg-screen-dark">
+    <View
+      style={{ flexShrink: 0 }}
+      className="rounded-full bg-screen px-2.5 py-0.5 dark:bg-screen-dark"
+    >
       <Text
-        style={MONO_FIX}
+        style={[MONO_FIX, { minWidth: monoWidth(label) }]}
         className="font-mono text-xs text-ink dark:text-ink-dark"
       >
         {label}
@@ -35,6 +42,7 @@ export function AttractionCard({ attraction, note }: AttractionCardProps) {
   const saved = isSaved(attraction.id);
   const status = openStatus(attraction);
   const closed = status.startsWith('Closed');
+  const price = formatPrice(attraction.priceMYR);
 
   return (
     <View className="mb-2 rounded-lg border border-line bg-surface p-3 dark:border-line-dark dark:bg-surface-dark">
@@ -46,7 +54,7 @@ export function AttractionCard({ attraction, note }: AttractionCardProps) {
           >
             {attraction.name}
           </Text>
-          <View className="mt-1 flex-row gap-1.5">
+          <View className="mt-1 flex-row flex-wrap gap-1.5">
             <Tag label={attraction.interest} />
             <Tag label={attraction.setting} />
           </View>
@@ -81,8 +89,14 @@ export function AttractionCard({ attraction, note }: AttractionCardProps) {
         >
           {status}
         </Text>
-        <Text style={MONO_FIX} className="font-mono text-xs text-ink dark:text-ink-dark">
-          {formatPrice(attraction.priceMYR)}
+        <Text
+          style={[
+            MONO_FIX,
+            { minWidth: monoWidth(price), flexShrink: 0, textAlign: 'right' },
+          ]}
+          className="font-mono text-xs text-ink dark:text-ink-dark"
+        >
+          {price}
         </Text>
       </View>
     </View>

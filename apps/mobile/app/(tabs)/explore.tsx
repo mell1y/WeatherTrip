@@ -62,12 +62,13 @@ export default function ExploreScreen() {
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
+      {/* mr-14 leaves room for the floating settings gear at top right */}
       <TextInput
         value={query}
         onChangeText={setQuery}
         placeholder="Search places"
         placeholderTextColor="#9ca3af"
-        className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark"
+        className="mb-3 mr-14 rounded-lg border border-line bg-surface px-3 py-2 text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark"
       />
 
       <View className="mb-3 flex-row gap-2">

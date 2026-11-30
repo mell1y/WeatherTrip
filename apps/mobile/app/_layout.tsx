@@ -37,15 +37,19 @@ function RootNavigator() {
     else if (!needsLogin && onLogin) router.replace('/' as never);
   }, [loading, stillLoading, needsLogin, onLogin, router]);
 
-  // The navigator stays mounted; the loading screen sits on top of it
+  // The navigator mounts only once fonts are ready, so Android never measures
+  // mono text with the fallback font (which clipped tags, prices and chips).
+  // The loading screen sits on top until everything has loaded.
   return (
     <>
-      <View style={{ flex: 1, paddingTop: insets.top + 8 }}>
-        <Stack>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ headerShown: false }} />
-        </Stack>
-      </View>
+      {fontsLoaded && (
+        <View style={{ flex: 1, paddingTop: insets.top + 8 }}>
+          <Stack>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+          </Stack>
+        </View>
+      )}
       {stillLoading && (
         <View style={StyleSheet.absoluteFill}>
           <LoadingScreen />

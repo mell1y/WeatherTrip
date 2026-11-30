@@ -6,6 +6,9 @@ import { usePlan } from '../../contexts/PlanContext';
 import { useSaved } from '../../contexts/SavedContext';
 import { useAttractions } from '../../utils/attractionsStore';
 
+// Stops Android from clipping the last character of wide mono text
+const MONO_FIX = { paddingRight: 2, includeFontPadding: false } as const;
+
 export default function SavedScreen() {
   const attractions = useAttractions();
   const { savedIds } = useSaved();
@@ -15,7 +18,10 @@ export default function SavedScreen() {
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
       <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">Saved</Text>
-      <Text className="mb-4 mt-1 font-mono text-xs text-muted dark:text-muted-dark">
+      <Text
+        style={MONO_FIX}
+        className="mb-4 mt-1 font-mono text-xs text-muted dark:text-muted-dark"
+      >
         {saved.length} {saved.length === 1 ? 'place' : 'places'} · add them to your plan
       </Text>
       <FlatList
