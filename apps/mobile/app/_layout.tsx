@@ -1,8 +1,13 @@
 // app/_layout.tsx
+import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono';
+import { Lora_700Bold } from '@expo-google-fonts/lora';
+import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 import '../global.css';
 import AttractionsLoader from '../components/AttractionsLoader';
+import { GrainOverlay } from '../components/GrainOverlay';
 import { LoadingScreen } from '../components/LoadingScreen';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext';
@@ -12,20 +17,22 @@ import { useAttractionsReady } from '../utils/attractionsStore';
 function RootNavigator() {
   const prefs = usePreferences();
   const saved = useSaved();
-  const { gateCleared, loading, available } = useAuth();  const attractionsReady = useAttractionsReady();
+  const { gateCleared, loading, available } = useAuth();
+  const attractionsReady = useAttractionsReady();
+  const [fontsLoaded] = useFonts({ Lora_700Bold, JetBrainsMono_400Regular });
   const segments = useSegments();
   const router = useRouter();
 
-  const needsLogin = available && !gateCleared;  
-  const onLogin = segments[0] === 'login';
+  const needsLogin = available && !gateCleared;
+  const onLogin = (segments as string[])[0] === 'login';
 
   useEffect(() => {
     if (loading) return;
-    if (needsLogin && !onLogin) router.replace('/login');
-    else if (!needsLogin && onLogin) router.replace('/');
+    if (needsLogin && !onLogin) router.replace('/login' as never);
+    else if (!needsLogin && onLogin) router.replace('/' as never);
   }, [loading, needsLogin, onLogin, router]);
 
-  if (prefs.isLoading || saved.isLoading || loading || !attractionsReady) {
+  if (prefs.isLoading || saved.isLoading || loading || !attractionsReady || !fontsLoaded) {
     return <LoadingScreen />;
   }
 
@@ -43,7 +50,10 @@ export default function RootLayout() {
       <AuthProvider>
         <SavedProvider>
           <AttractionsLoader />
-          <RootNavigator />
+          <View style={{ flex: 1 }}>
+            <RootNavigator />
+            <GrainOverlay />
+          </View>
         </SavedProvider>
       </AuthProvider>
     </PreferencesProvider>

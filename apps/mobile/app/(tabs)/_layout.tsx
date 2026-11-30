@@ -12,7 +12,7 @@ export default function TabLayout() {
       <ForecastLoader />
       <PlanProvider>
         <AlertsProvider>
-          <Tabs screenOptions={{ tabBarActiveTintColor: '#0ea5e9' }}>
+          <Tabs screenOptions={{ tabBarActiveTintColor: '#D97706' }}>
             <Tabs.Screen
               name="index"
               options={{

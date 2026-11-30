@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { TactileGate } from './TactileGate';
 
 export function AccountSection() {
   const { session, loading, available, signIn, signUp, signOut, deleteAccount } = useAuth();
@@ -44,9 +45,15 @@ export function AccountSection() {
         <Pressable onPress={signOut} className="mt-3 rounded-lg bg-surface py-2 dark:bg-surface-dark">
           <Text className="text-center text-brand">Sign out</Text>
         </Pressable>
-        <Pressable disabled={busy} onPress={confirmDelete} className="mt-1 rounded-lg py-2">
-          <Text className="text-center text-red-500">{busy ? 'Deleting...' : 'Delete account'}</Text>
-        </Pressable>
+        <View className="mt-3">
+          <TactileGate
+            danger
+            label={busy ? 'Deleting...' : 'Delete account'}
+            hint="Hold to delete"
+            disabled={busy}
+            onActivate={confirmDelete}
+          />
+        </View>
       </View>
     );
   }

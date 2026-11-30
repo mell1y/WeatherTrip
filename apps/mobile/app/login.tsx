@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { TactileGate } from '../components/TactileGate';
 
 export default function LoginScreen() {
   const { session, signIn, signUp, continueAsGuest, continueAsSession } = useAuth();
@@ -56,19 +57,12 @@ export default function LoginScreen() {
 
       {message && <Text className="mb-3 text-sm text-amber-600">{message}</Text>}
 
-      <Pressable
+      <TactileGate
+        label={session ? 'Sign in as someone else' : 'Sign in'}
+        hint="Hold to sign in"
         disabled={busy}
-        onPress={() => run(signIn)}
-        className={`items-center rounded-lg py-3 ${session ? 'bg-surface dark:bg-surface-dark' : 'bg-brand'}`}
-      >
-        {busy ? (
-          <ActivityIndicator color="#0ea5e9" />
-        ) : (
-          <Text className={`font-semibold ${session ? 'text-brand' : 'text-white'}`}>
-            {session ? 'Sign in as someone else' : 'Sign in'}
-          </Text>
-        )}
-      </Pressable>
+        onActivate={() => run(signIn)}
+      />
 
       <Pressable
         disabled={busy}

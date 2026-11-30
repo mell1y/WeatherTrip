@@ -10,12 +10,16 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        surface: { DEFAULT: "#ffffff", dark: "#1c1c1e" },
-        screen: { DEFAULT: "#f5f5f7", dark: "#000000" },
-        ink: { DEFAULT: "#111827", dark: "#f9fafb" },
-        muted: { DEFAULT: "#6b7280", dark: "#9ca3af" },
-        line: { DEFAULT: "#e5e7eb", dark: "#2c2c2e" },
-        brand: "#0ea5e9",
+        surface: { DEFAULT: "#FBFAF7", dark: "#292524" },
+        screen: { DEFAULT: "#F5F5F4", dark: "#1C1917" },
+        ink: { DEFAULT: "#1C1917", dark: "#F5F5F4" },
+        muted: { DEFAULT: "#78716C", dark: "#A8A29E" },
+        line: { DEFAULT: "#D6D3D1", dark: "#44403C" },
+        brand: "#D97706",
+      },
+      fontFamily: {
+        serif: ["Lora_700Bold"],
+        mono: ["JetBrainsMono_400Regular"],
       },
     },
   },
