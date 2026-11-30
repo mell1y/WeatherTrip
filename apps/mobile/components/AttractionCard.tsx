@@ -10,14 +10,20 @@ interface AttractionCardProps {
   note?: string;
 }
 
+// Stops Android from clipping the last character of wide mono text
+const MONO_FIX = { paddingRight: 6, includeFontPadding: false } as const;
+
 function formatPrice(priceMYR: number): string {
   return priceMYR === 0 ? 'Free' : `RM ${priceMYR}`;
 }
 
 function Tag({ label }: { label: string }) {
   return (
-    <View className="rounded-full bg-screen px-2 py-0.5 dark:bg-screen-dark">
-      <Text className="font-mono text-[11px] capitalize text-muted dark:text-muted-dark">
+    <View className="rounded-full bg-screen px-2.5 py-0.5 dark:bg-screen-dark">
+      <Text
+        style={MONO_FIX}
+        className="font-mono text-xs text-ink dark:text-ink-dark"
+      >
         {label}
       </Text>
     </View>
@@ -66,15 +72,16 @@ export function AttractionCard({ attraction, note }: AttractionCardProps) {
         </View>
       )}
 
-      <View className="mt-2 flex-row justify-between">
+      <View className="mt-2 flex-row items-center justify-between">
         <Text
-          className={`font-mono text-xs ${
+          style={MONO_FIX}
+          className={`mr-2 flex-1 font-mono text-xs ${
             closed ? 'text-red-500' : 'text-muted dark:text-muted-dark'
           }`}
         >
           {status}
         </Text>
-        <Text className="font-mono text-xs text-ink dark:text-ink-dark">
+        <Text style={MONO_FIX} className="font-mono text-xs text-ink dark:text-ink-dark">
           {formatPrice(attraction.priceMYR)}
         </Text>
       </View>

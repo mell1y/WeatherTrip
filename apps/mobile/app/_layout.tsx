@@ -13,8 +13,10 @@ import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext';
 import { SavedProvider, useSaved } from '../contexts/SavedContext';
 import { useAttractionsReady } from '../utils/attractionsStore';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 function RootNavigator() {
+  const insets = useSafeAreaInsets();
   const prefs = usePreferences();
   const saved = useSaved();
   const { gateCleared, loading, available } = useAuth();
@@ -38,10 +40,12 @@ function RootNavigator() {
   // The navigator stays mounted; the loading screen sits on top of it
   return (
     <>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ headerShown: false }} />
-      </Stack>
+      <View style={{ flex: 1, paddingTop: insets.top + 8 }}>
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="login" options={{ headerShown: false }} />
+        </Stack>
+      </View>
       {stillLoading && (
         <View style={StyleSheet.absoluteFill}>
           <LoadingScreen />

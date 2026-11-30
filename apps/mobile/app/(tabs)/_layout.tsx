@@ -28,6 +28,7 @@ export default function TabLayout() {
               headerStyle: { backgroundColor: c.bg },
               headerTitleStyle: { color: c.ink },
               headerShadowVisible: false,
+              headerShown: false,
             }}
           >
             <Tabs.Screen

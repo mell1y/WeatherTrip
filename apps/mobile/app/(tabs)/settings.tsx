@@ -11,9 +11,14 @@ const SETTINGS: { value: Setting; label: string }[] = [
   { value: 'indoor', label: 'Indoor' },
 ];
 
+// Stops Android from clipping the last character of wide mono text
+const MONO_FIX = { paddingRight: 6, includeFontPadding: false } as const;
 function SectionTitle({ children }: { children: string }) {
   return (
-    <Text className="mb-2 mt-5 font-mono text-xs uppercase tracking-widest text-muted dark:text-muted-dark">
+    <Text
+      style={MONO_FIX}
+      className="mb-2 mt-5 font-mono text-xs uppercase tracking-widest text-muted dark:text-muted-dark"
+    >
       {children}
     </Text>
   );
@@ -80,6 +85,7 @@ export default function SettingsScreen() {
               value={interests.includes(interest)}
               onValueChange={() => toggleInterest(interest)}
               trackColor={{ true: '#D97706' }}
+              thumbColor="#F5F5F4"
             />
           </View>
         ))}

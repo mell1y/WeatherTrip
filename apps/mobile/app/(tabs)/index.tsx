@@ -16,6 +16,9 @@ const CHIPS: { value: SettingFilter; label: string }[] = [
   { value: 'indoor', label: 'Indoor' },
 ];
 
+// Stops Android from clipping the last character of wide mono text
+const MONO_FIX = { paddingRight: 2, includeFontPadding: false } as const;
+
 export default function HomeScreen() {
   useForecastVersion();
   const attractions = useAttractions();
@@ -57,6 +60,7 @@ export default function HomeScreen() {
               }`}
             >
               <Text
+                style={MONO_FIX}
                 className={`font-mono text-xs uppercase tracking-wider ${
                   active ? 'text-white' : 'text-muted dark:text-muted-dark'
                 }`}
@@ -68,7 +72,7 @@ export default function HomeScreen() {
         })}
       </View>
 
-      <Text className="mb-3 font-mono text-xs text-muted dark:text-muted-dark">
+      <Text style={MONO_FIX} className="mb-3 font-mono text-xs text-muted dark:text-muted-dark">
         {visible.length} {visible.length === 1 ? 'place matches' : 'places match'} right now
       </Text>
 

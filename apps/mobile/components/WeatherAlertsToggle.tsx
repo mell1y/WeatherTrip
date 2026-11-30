@@ -19,6 +19,7 @@ export function WeatherAlertsToggle() {
           value={enabled}
           onValueChange={setEnabled}
           trackColor={{ true: '#D97706' }}
+          thumbColor="#F5F5F4"
         />
       </View>
 
