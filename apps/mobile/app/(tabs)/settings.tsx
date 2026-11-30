@@ -13,7 +13,7 @@ const SETTINGS: { value: Setting; label: string }[] = [
 
 function SectionTitle({ children }: { children: string }) {
   return (
-    <Text className="mb-2 mt-5 text-sm font-semibold uppercase tracking-wide text-muted dark:text-muted-dark">
+    <Text className="mb-2 mt-5 font-mono text-xs uppercase tracking-widest text-muted dark:text-muted-dark">
       {children}
     </Text>
   );
@@ -35,7 +35,7 @@ export default function SettingsScreen() {
       className="flex-1 bg-screen dark:bg-screen-dark"
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
     >
-      <Text className="text-[22px] font-bold text-ink dark:text-ink-dark">Settings</Text>
+      <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">Settings</Text>
 
       <SectionTitle>Account</SectionTitle>
       <AccountSection />
@@ -79,7 +79,7 @@ export default function SettingsScreen() {
             <Switch
               value={interests.includes(interest)}
               onValueChange={() => toggleInterest(interest)}
-              trackColor={{ true: '#0ea5e9' }}
+              trackColor={{ true: '#D97706' }}
             />
           </View>
         ))}

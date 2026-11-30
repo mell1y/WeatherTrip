@@ -14,8 +14,8 @@ export default function SavedScreen() {
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
-      <Text className="text-[22px] font-bold text-ink dark:text-ink-dark">Saved</Text>
-      <Text className="mb-4 mt-1 text-sm text-muted dark:text-muted-dark">
+      <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">Saved</Text>
+      <Text className="mb-4 mt-1 font-mono text-xs text-muted dark:text-muted-dark">
         {saved.length} {saved.length === 1 ? 'place' : 'places'} · add them to your plan
       </Text>
       <FlatList
@@ -35,7 +35,7 @@ export default function SavedScreen() {
                 <Ionicons
                   name={added ? 'checkmark-circle' : 'add-circle-outline'}
                   size={18}
-                  color={added ? '#0ea5e9' : '#fff'}
+                  color={added ? '#D97706' : '#fff'}
                 />
                 <Text className={added ? 'text-brand' : 'text-white'}>
                   {added ? 'In plan · tap to remove' : 'Add to plan'}

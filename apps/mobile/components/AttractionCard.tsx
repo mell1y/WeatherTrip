@@ -17,7 +17,9 @@ function formatPrice(priceMYR: number): string {
 function Tag({ label }: { label: string }) {
   return (
     <View className="rounded-full bg-screen px-2 py-0.5 dark:bg-screen-dark">
-      <Text className="text-[11px] capitalize text-muted dark:text-muted-dark">{label}</Text>
+      <Text className="font-mono text-[11px] capitalize text-muted dark:text-muted-dark">
+        {label}
+      </Text>
     </View>
   );
 }
@@ -33,7 +35,7 @@ export function AttractionCard({ attraction, note }: AttractionCardProps) {
       <View className="flex-row items-start justify-between">
         <View className="flex-1 pr-2">
           <Text
-            className="text-base font-semibold text-ink dark:text-ink-dark"
+            className="font-serif text-base text-ink dark:text-ink-dark"
             numberOfLines={1}
           >
             {attraction.name}
@@ -52,27 +54,27 @@ export function AttractionCard({ attraction, note }: AttractionCardProps) {
           <Ionicons
             name={saved ? 'bookmark' : 'bookmark-outline'}
             size={22}
-            color="#0ea5e9"
+            color="#D97706"
           />
         </Pressable>
       </View>
 
       {note && (
         <View className="mt-2 flex-row items-center gap-1.5">
-          <Ionicons name="partly-sunny-outline" size={14} color="#0ea5e9" />
+          <Ionicons name="partly-sunny-outline" size={14} color="#D97706" />
           <Text className="flex-1 text-xs text-ink dark:text-ink-dark">{note}</Text>
         </View>
       )}
 
       <View className="mt-2 flex-row justify-between">
         <Text
-          className={`text-xs ${
+          className={`font-mono text-xs ${
             closed ? 'text-red-500' : 'text-muted dark:text-muted-dark'
           }`}
         >
           {status}
         </Text>
-        <Text className="text-xs font-medium text-ink dark:text-ink-dark">
+        <Text className="font-mono text-xs text-ink dark:text-ink-dark">
           {formatPrice(attraction.priceMYR)}
         </Text>
       </View>

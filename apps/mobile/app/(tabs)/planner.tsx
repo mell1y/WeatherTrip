@@ -21,7 +21,7 @@ export default function PlannerScreen() {
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
-      <Text className="text-[22px] font-bold text-ink dark:text-ink-dark">Today's plan</Text>
+      <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">Today's plan</Text>
       <Text className="mb-4 mt-1 text-sm text-muted dark:text-muted-dark">
         Times are Johor time. Use the arrows to move a stop by an hour.
       </Text>
@@ -35,10 +35,10 @@ export default function PlannerScreen() {
           return (
             <View className="mb-3 flex-row">
               <View className="w-16 items-center pt-3">
-                <Text className="text-base font-semibold text-ink dark:text-ink-dark">
+                <Text className="font-mono text-base text-ink dark:text-ink-dark">
                   {formatHour(r.hour)}
                 </Text>
-                <Text className="text-[11px] text-muted dark:text-muted-dark">
+                <Text className="font-mono text-[11px] text-muted dark:text-muted-dark">
                   {rainAt(r.hour)}% rain
                 </Text>
               </View>
@@ -51,12 +51,12 @@ export default function PlannerScreen() {
                 <View className="flex-row items-start justify-between">
                   <View className="flex-1 pr-2">
                     <Text
-                      className="text-base font-semibold text-ink dark:text-ink-dark"
+                      className="font-serif text-base text-ink dark:text-ink-dark"
                       numberOfLines={1}
                     >
                       {r.attraction.name}
                     </Text>
-                    <Text className="mt-0.5 text-xs capitalize text-muted dark:text-muted-dark">
+                    <Text className="mt-0.5 font-mono text-xs capitalize text-muted dark:text-muted-dark">
                       {r.attraction.interest} · {r.attraction.setting}
                     </Text>
                   </View>
@@ -77,19 +77,21 @@ export default function PlannerScreen() {
                     onPress={() => setHour(r.attractionId, r.hour - 1)}
                     className="rounded-full bg-screen px-3 py-1 dark:bg-screen-dark"
                   >
-                    <Ionicons name="chevron-up" size={16} color="#0ea5e9" />
+                    <Ionicons name="chevron-up" size={16} color="#D97706" />
                   </Pressable>
                   <Pressable
                     onPress={() => setHour(r.attractionId, r.hour + 1)}
                     className="rounded-full bg-screen px-3 py-1 dark:bg-screen-dark"
                   >
-                    <Ionicons name="chevron-down" size={16} color="#0ea5e9" />
+                    <Ionicons name="chevron-down" size={16} color="#D97706" />
                   </Pressable>
                   <Pressable
                     onPress={() => setHour(r.attractionId, suggestHour(r.attraction))}
                     className="ml-auto"
                   >
-                    <Text className="text-xs text-brand">Best time</Text>
+                    <Text className="font-mono text-xs uppercase tracking-wider text-brand">
+                      Best time
+                    </Text>
                   </Pressable>
                 </View>
               </View>

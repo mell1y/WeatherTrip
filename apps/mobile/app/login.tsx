@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput } from 'react-native';
-import { useAuth } from '../contexts/AuthContext';
+import { Pressable, ScrollView, Text, TextInput } from 'react-native';
 import { TactileGate } from '../components/TactileGate';
+import { useAuth } from '../contexts/AuthContext';
 
 export default function LoginScreen() {
   const { session, signIn, signUp, continueAsGuest, continueAsSession } = useAuth();
@@ -25,7 +25,7 @@ export default function LoginScreen() {
       contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
       keyboardShouldPersistTaps="handled"
     >
-      <Text className="text-[28px] font-bold text-ink dark:text-ink-dark">WeatherTrip</Text>
+      <Text className="font-serif text-[32px] text-ink dark:text-ink-dark">WeatherTrip</Text>
       <Text className="mb-6 mt-1 text-base text-muted dark:text-muted-dark">
         Sign in to sync your saved places and plan across devices.
       </Text>
@@ -67,7 +67,7 @@ export default function LoginScreen() {
       <Pressable
         disabled={busy}
         onPress={() => run(signUp)}
-        className="mt-2 items-center rounded-lg bg-surface py-3 dark:bg-surface-dark"
+        className="mt-3 items-center rounded-lg bg-surface py-3 dark:bg-surface-dark"
       >
         <Text className="font-semibold text-brand">Create account</Text>
       </Pressable>

@@ -18,7 +18,7 @@ export function WeatherAlertsToggle() {
         <Switch
           value={enabled}
           onValueChange={setEnabled}
-          trackColor={{ true: '#0ea5e9' }}
+          trackColor={{ true: '#D97706' }}
         />
       </View>
 

@@ -34,7 +34,7 @@ export default function HomeScreen() {
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
-      <Text className="text-[22px] font-bold text-ink dark:text-ink-dark">
+      <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">
         Your Johor picks
       </Text>
 
@@ -56,7 +56,11 @@ export default function HomeScreen() {
                 active ? 'bg-brand' : 'bg-surface dark:bg-surface-dark'
               }`}
             >
-              <Text className={active ? 'text-white' : 'text-muted dark:text-muted-dark'}>
+              <Text
+                className={`font-mono text-xs uppercase tracking-wider ${
+                  active ? 'text-white' : 'text-muted dark:text-muted-dark'
+                }`}
+              >
                 {c.label}
               </Text>
             </Pressable>
@@ -64,7 +68,7 @@ export default function HomeScreen() {
         })}
       </View>
 
-      <Text className="mb-3 text-sm text-muted dark:text-muted-dark">
+      <Text className="mb-3 font-mono text-xs text-muted dark:text-muted-dark">
         {visible.length} {visible.length === 1 ? 'place matches' : 'places match'} right now
       </Text>
 
