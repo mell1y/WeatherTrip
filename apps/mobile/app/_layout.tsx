@@ -4,7 +4,7 @@ import { Lora_700Bold } from '@expo-google-fonts/lora';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import '../global.css';
 import AttractionsLoader from '../components/AttractionsLoader';
 import { GrainOverlay } from '../components/GrainOverlay';
@@ -23,24 +23,31 @@ function RootNavigator() {
   const segments = useSegments();
   const router = useRouter();
 
+  const stillLoading =
+    prefs.isLoading || saved.isLoading || loading || !attractionsReady || !fontsLoaded;
+
   const needsLogin = available && !gateCleared;
   const onLogin = (segments as string[])[0] === 'login';
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || stillLoading) return;
     if (needsLogin && !onLogin) router.replace('/login' as never);
     else if (!needsLogin && onLogin) router.replace('/' as never);
-  }, [loading, needsLogin, onLogin, router]);
+  }, [loading, stillLoading, needsLogin, onLogin, router]);
 
-  if (prefs.isLoading || saved.isLoading || loading || !attractionsReady || !fontsLoaded) {
-    return <LoadingScreen />;
-  }
-
+  // The navigator stays mounted; the loading screen sits on top of it
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="login" options={{ headerShown: false }} />
-    </Stack>
+    <>
+      <Stack>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack>
+      {stillLoading && (
+        <View style={StyleSheet.absoluteFill}>
+          <LoadingScreen />
+        </View>
+      )}
+    </>
   );
 }
 
