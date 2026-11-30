@@ -7,10 +7,12 @@ import type {
   DayOfWeek,
 } from "@weathertrip/core";
 
-import { supabase } from "./index";
+import type { ApiClient } from "./client";
 
-export async function getAttractions(): Promise<Attraction[]> {
-  // Retrieve attractions
+export async function getAttractions(
+  supabase: ApiClient
+): Promise<Attraction[]> {
+    // Retrieve attractions
   const { data: attractionRows, error: attractionError } =
     await supabase.from("attractions").select("*");
 

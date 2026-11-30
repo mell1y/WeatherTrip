@@ -1,12 +1,13 @@
 
 import type { Forecast } from "@weathertrip/core";
-import { supabase } from "./index";
+import type { ApiClient } from "./client";
 import sampleForecastData from "./sample-forecast.json";
 
 /**
  * Retrieves a valid, unexpired forecast from Supabase.
  */
 export async function getCachedForecast(
+  supabase: ApiClient,
   latitude: number,
   longitude: number
 ): Promise<Forecast[] | null> {
@@ -83,11 +84,13 @@ export async function getForecastWithFallback(
   latitude: number,
   longitude: number,
   fetchLiveForecast: () => Promise<Forecast[]>,
-  demoMode = process.env.DEMO_MODE === "true",
+  demoMode =
+    typeof process !== "undefined" &&
+    process.env?.DEMO_MODE === "true",
   cachedForecastFetcher: (
     latitude: number,
     longitude: number
-  ) => Promise<Forecast[] | null> = getCachedForecast
+  ) => Promise<Forecast[] | null> = async () => null
 ): Promise<Forecast[]> {
   // 1. Use sample data immediately in demo mode.
   if (demoMode) {
