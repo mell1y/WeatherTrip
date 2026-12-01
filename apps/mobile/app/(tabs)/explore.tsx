@@ -1,5 +1,5 @@
 // app/(tabs)/explore.tsx
-import { useEffect, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -33,6 +33,13 @@ function useDebounced<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
+type Row = {
+  attraction: ReturnType<typeof useAttractions>[number];
+  km: number | null;
+};
+
+const keyExtractor = (item: Row) => item.attraction.id;
+
 export default function ExploreScreen() {
   const attractions = useAttractions();
   const { interests } = usePreferences();
@@ -42,23 +49,46 @@ export default function ExploreScreen() {
   const [district, setDistrict] = useState<string | null>(null);
   const debouncedQuery = useDebounced(query.trim().toLowerCase(), 250);
 
+  // Chips use `filter` so they respond instantly; the list and map use the
+  // deferred value so the tap paints before the heavy work runs.
+  const deferredFilter = useDeferredValue(filter);
+
   // GPS wins; otherwise the chosen district; otherwise no sorting
   const center: Point | null =
     coords ?? DISTRICTS.find((d) => d.name === district)?.center ?? null;
 
-  const visible = attractions
-    .filter(
-      (a) =>
-        interests.includes(a.interest) &&
-        (filter === 'all' || a.setting === filter) &&
-        a.name.toLowerCase().includes(debouncedQuery)
-    )
-    .map((a) => ({
-      attraction: a,
-      km: center ? distanceKm(center, a) : null,
-    }));
+  const visible: Row[] = useMemo(() => {
+    const rows = attractions
+      .filter(
+        (a) =>
+          interests.includes(a.interest) &&
+          (deferredFilter === 'all' || a.setting === deferredFilter) &&
+          a.name.toLowerCase().includes(debouncedQuery)
+      )
+      .map((a) => ({
+        attraction: a,
+        km: center ? distanceKm(center, a) : null,
+      }));
+    if (center) rows.sort((x, y) => (x.km ?? 0) - (y.km ?? 0));
+    return rows;
+  }, [attractions, interests, deferredFilter, debouncedQuery, center]);
 
-  if (center) visible.sort((x, y) => (x.km ?? 0) - (y.km ?? 0));
+  // Stable array so the map doesn't re-render on unrelated state changes
+  const mapAttractions = useMemo(() => visible.map((v) => v.attraction), [visible]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: Row }) => (
+      <View>
+        <AttractionCard attraction={item.attraction} />
+        {item.km !== null && (
+          <Text className="mb-2 px-1 text-muted dark:text-muted-dark">
+            {item.km.toFixed(1)} km away
+          </Text>
+        )}
+      </View>
+    ),
+    []
+  );
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
@@ -133,21 +163,16 @@ export default function ExploreScreen() {
         )}
       </View>
 
-      <JohorMap attractions={visible.map((v) => v.attraction)} />
+      <JohorMap attractions={mapAttractions} />
 
       <FlatList
         data={visible}
-        keyExtractor={(item) => item.attraction.id}
-        renderItem={({ item }) => (
-          <View>
-            <AttractionCard attraction={item.attraction} />
-            {item.km !== null && (
-              <Text className="mb-2 px-1 text-muted dark:text-muted-dark">
-                {item.km.toFixed(1)} km away
-              </Text>
-            )}
-          </View>
-        )}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews
         ListEmptyComponent={
           <Text className="mt-6 px-6 text-center text-muted dark:text-muted-dark">
             Nothing matches. Try a different search or filter, or enable more

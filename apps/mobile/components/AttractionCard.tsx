@@ -1,5 +1,6 @@
 // components/AttractionCard.tsx
 import { Ionicons } from '@expo/vector-icons';
+import { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSaved } from '../contexts/SavedContext';
 import type { Attraction } from '../types';
@@ -21,7 +22,7 @@ function formatPrice(priceMYR: number): string {
   return priceMYR === 0 ? 'Free' : `RM ${priceMYR}`;
 }
 
-function Tag({ label }: { label: string }) {
+const Tag = memo(function Tag({ label }: { label: string }) {
   return (
     <View
       style={{ flexShrink: 0 }}
@@ -35,9 +36,14 @@ function Tag({ label }: { label: string }) {
       </Text>
     </View>
   );
-}
+});
 
-export function AttractionCard({ attraction, note }: AttractionCardProps) {
+// memo: when the filter changes, cards that stay in the list keep the same
+// `attraction` and `note`, so they skip re-rendering entirely.
+export const AttractionCard = memo(function AttractionCard({
+  attraction,
+  note,
+}: AttractionCardProps) {
   const { isSaved, toggleSaved } = useSaved();
   const saved = isSaved(attraction.id);
   const status = openStatus(attraction);
@@ -101,4 +107,4 @@ export function AttractionCard({ attraction, note }: AttractionCardProps) {
       </View>
     </View>
   );
-}
+});

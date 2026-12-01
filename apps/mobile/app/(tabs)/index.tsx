@@ -1,6 +1,6 @@
 // app/(tabs)/index.tsx
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { AttractionCard } from '../../components/AttractionCard';
 import { usePreferences } from '../../contexts/PreferencesContext';
@@ -19,8 +19,16 @@ const CHIPS: { value: SettingFilter; label: string }[] = [
 // Stops Android from clipping the last character of wide mono text
 const MONO_FIX = { paddingRight: 2, includeFontPadding: false } as const;
 
+type Pick = {
+  attraction: ReturnType<typeof useAttractions>[number];
+  note: ReturnType<typeof whyLine>;
+};
+
+const keyExtractor = (item: Pick) => item.attraction.id;
+
 export default function HomeScreen() {
-  useForecastVersion();
+  // Re-renders when a new forecast arrives; the version also busts the memo below
+  const forecastVersion = useForecastVersion();
   const attractions = useAttractions();
   const router = useRouter();
   const { setting, interests } = usePreferences();
@@ -28,12 +36,34 @@ export default function HomeScreen() {
   const [override, setOverride] = useState<SettingFilter | null>(null);
   const filter: SettingFilter = override ?? setting;
 
-  const visible = attractions
-    .filter(
-      (a) =>
-        interests.includes(a.interest) && (filter === 'all' || a.setting === filter)
-    )
-    .sort((a, b) => score(b) - score(a));
+  // The chips use `filter` so they respond instantly; the heavy list work uses
+  // the deferred value so React can paint the tap first and build the list after.
+  const deferredFilter = useDeferredValue(filter);
+
+  // Filter, score and build the "why" line once per change, not once per
+  // comparison or per render. Sorting by a precomputed score avoids calling
+  // score() O(n log n) times.
+  const picks: Pick[] = useMemo(
+    () =>
+      attractions
+        .filter(
+          (a) =>
+            interests.includes(a.interest) &&
+            (deferredFilter === 'all' || a.setting === deferredFilter)
+        )
+        .map((a) => ({ attraction: a, s: score(a), note: whyLine(a) }))
+        .sort((x, y) => y.s - x.s)
+        .map(({ attraction, note }) => ({ attraction, note })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [attractions, interests, deferredFilter, forecastVersion]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Pick }) => (
+      <AttractionCard attraction={item.attraction} note={item.note} />
+    ),
+    []
+  );
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
@@ -73,15 +103,17 @@ export default function HomeScreen() {
       </View>
 
       <Text style={MONO_FIX} className="mb-3 font-mono text-xs text-muted dark:text-muted-dark">
-        {visible.length} {visible.length === 1 ? 'place matches' : 'places match'} right now
+        {picks.length} {picks.length === 1 ? 'place matches' : 'places match'} right now
       </Text>
 
       <FlatList
-        data={visible}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <AttractionCard attraction={item} note={whyLine(item)} />
-        )}
+        data={picks}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews
         ListEmptyComponent={
           <Text className="mt-6 px-6 text-center text-muted dark:text-muted-dark">
             No matches yet. Try another chip, or change your interests in Settings.
