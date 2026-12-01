@@ -5,7 +5,7 @@ import { usePlan } from '../contexts/PlanContext';
 import { useAttractions } from '../utils/attractionsStore';
 import { useForecastVersion } from '../utils/forecastStore';
 import { RAIN_LIKELY } from '../utils/picks';
-import { isOpenAt, rainAt, suggestHour } from '../utils/plan';
+import { isOpenAt, rainAt } from '../utils/plan';
 
 const STORAGE_KEY = '@weather-trip/packing';
 const USD_RATE = 0.22;
@@ -15,11 +15,10 @@ type PackingState = { checked: Record<string, boolean>; custom: string[] };
 
 export function PlanTools() {
   const rainVersion = useForecastVersion(); // re-render when live rain data arrives
-  const { items, setHour } = usePlan();
+  const { items } = usePlan();
   const attractions = useAttractions();
 
   const [currency, setCurrency] = useState<'MYR' | 'USD'>('MYR');
-  const [note, setNote] = useState<string | null>(null);
   const [packing, setPacking] = useState<PackingState>({ checked: {}, custom: [] });
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState('');
@@ -56,28 +55,6 @@ export function PlanTools() {
   // Budget (entrance fees)
   const totalMYR = stops.reduce((sum, s) => sum + s.a.priceMYR, 0);
   const budget = currency === 'MYR' ? `RM ${totalMYR}` : `$${(totalMYR * USD_RATE).toFixed(2)}`;
-
-  // Weather Shield
-  const shield = () => {
-    let moved = 0;
-    let stuck = 0;
-    for (const s of stops) {
-      if (s.a.setting !== 'outdoor' || rainAt(s.hour) < RAIN_LIKELY) continue;
-      const best = suggestHour(s.a);
-      if (rainAt(best) < rainAt(s.hour)) {
-        setHour(s.attractionId, best);
-        moved++;
-      } else {
-        stuck++;
-      }
-    }
-    if (moved === 0 && stuck === 0) setNote('Nothing to protect. No outdoor stop has a rain warning.');
-    else
-      setNote(
-        `Moved ${moved} outdoor ${moved === 1 ? 'stop' : 'stops'} to a drier hour.` +
-          (stuck > 0 ? ` ${stuck} had no drier slot.` : '')
-      );
-  };
 
   // Auto packing list
   const auto = useMemo(() => {
@@ -120,7 +97,7 @@ export function PlanTools() {
 
   return (
     <View>
-      {/* Score, budget, shield */}
+      {/* Score & budget */}
       <View className={card}>
         <View className="flex-row justify-between">
           <View>
@@ -132,13 +109,6 @@ export function PlanTools() {
             <Text className="font-serif text-[28px] text-ink dark:text-ink-dark">{budget}</Text>
           </Pressable>
         </View>
-
-        <Pressable onPress={shield} className="mt-3 rounded-lg border border-brand py-2">
-          <Text style={MONO_FIX} className="text-center font-mono text-xs uppercase tracking-wider text-brand">
-            Weather shield · move wet stops
-          </Text>
-        </Pressable>
-        {note && <Text className="mt-2 text-xs text-muted dark:text-muted-dark">{note}</Text>}
       </View>
 
       {/* Packing */}

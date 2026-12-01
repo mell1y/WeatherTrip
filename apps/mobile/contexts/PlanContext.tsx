@@ -16,6 +16,8 @@ interface PlanContextValue {
   addToPlan: (a: Attraction) => void;
   removeFromPlan: (id: string) => void;
   setHour: (id: string, hour: number) => void;
+  replaceStop: (oldId: string, next: Attraction) => void;
+  applyItems: (next: PlanItem[]) => void;
 }
 
 const PlanContext = createContext<PlanContextValue | undefined>(undefined);
@@ -29,7 +31,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [remoteReady, setRemoteReady] = useState(false);
   const rowId = useRef<string | null>(null);
 
-  // Load the local copy once
   useEffect(() => {
     (async () => {
       try {
@@ -46,7 +47,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  // Keep the local copy up to date
   useEffect(() => {
     if (!loaded) return;
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items)).catch((e) =>
@@ -54,7 +54,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     );
   }, [items, loaded]);
 
-  // On sign-in: fetch the cloud plan. Cloud wins if it has items; otherwise upload local.
   useEffect(() => {
     if (!loaded || !supabase) return;
     if (!userId) {
@@ -91,14 +90,12 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     };
   }, [userId, loaded]);
 
-    // Clear the plan when the user signs out or deletes the account
   const prevUser = useRef<string | null>(null);
   useEffect(() => {
     if (prevUser.current && !userId) setItems([]);
     prevUser.current = userId;
   }, [userId]);
 
-  // Push changes to Supabase (debounced)
   useEffect(() => {
     const client = supabase;
     if (!client || !userId || !remoteReady) return;
@@ -113,7 +110,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
             .eq('id', rowId.current);
           if (error) throw error;
         } else {
-          if (plan.items.length === 0) return; // nothing worth creating a row for
+          if (plan.items.length === 0) return;
           const { data, error } = await client
             .from('itineraries')
             .insert({ user_id: userId, title: TITLE, plan })
@@ -148,8 +145,22 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       )
     );
 
+  // Swap one place for another, keeping the hour
+  const replaceStop = (oldId: string, next: Attraction) =>
+    setItems((prev) => {
+      if (!prev.some((i) => i.attractionId === oldId)) return prev;
+      if (prev.some((i) => i.attractionId === next.id)) {
+        return prev.filter((i) => i.attractionId !== oldId);
+      }
+      return prev.map((i) => (i.attractionId === oldId ? { ...i, attractionId: next.id } : i));
+    });
+
+  const applyItems = (next: PlanItem[]) => setItems(next);
+
   return (
-    <PlanContext.Provider value={{ items, inPlan, addToPlan, removeFromPlan, setHour }}>
+    <PlanContext.Provider
+      value={{ items, inPlan, addToPlan, removeFromPlan, setHour, replaceStop, applyItems }}
+    >
       {children}
     </PlanContext.Provider>
   );

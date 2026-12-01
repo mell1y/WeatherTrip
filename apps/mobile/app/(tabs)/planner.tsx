@@ -7,6 +7,7 @@ import { useAttractions } from '../../utils/attractionsStore';
 import { useForecastVersion } from '../../utils/forecastStore';
 import { checkSlot, formatHour, rainAt, suggestHour } from '../../utils/plan';
 import { PlanTools } from '../../components/PlanTools';
+import { PlanEngine } from '../../components/PlanEngine';
 
 export default function PlannerScreen() {
   useForecastVersion();
@@ -33,6 +34,7 @@ export default function PlannerScreen() {
         ListHeaderComponent={
           <>
             <ExplainPlan />
+            <PlanEngine />
             <PlanTools />
           </>
         }

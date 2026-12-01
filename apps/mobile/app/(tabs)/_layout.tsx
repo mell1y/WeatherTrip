@@ -71,6 +71,19 @@ export default function TabLayout() {
               }}
             />
             <Tabs.Screen
+              name="trips"
+              options={{
+                title: 'Trips',
+                tabBarIcon: ({ color, size, focused }) => (
+                  <Ionicons
+                    name={focused ? 'map' : 'map-outline'}
+                    size={size}
+                    color={color as string}
+                  />
+                ),
+              }}
+            />
+            <Tabs.Screen
               name="saved"
               options={{
                 title: 'Saved',
