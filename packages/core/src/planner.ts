@@ -65,7 +65,8 @@ export interface ItineraryReroutingResult {
 
 export interface AttractionPlanningResult {
   recommendedAttractions: EvaluatedAttraction[];
-  alternativeSuggestion: EvaluatedAttraction | null;
+  alternativeSuggestion:EvaluatedAttraction | null;
+  unmetCategories: PlannerPreferences["interests"];
 }
 
 function calculateDistance(
@@ -183,28 +184,34 @@ export function evaluateAttractionsForTrip(
   preferences: PlannerPreferences
 ): AttractionPlanningResult {
   const evaluatedAttractions: EvaluatedAttraction[] =
-  attractions.map((attraction) => {
-    const distanceKm = calculateDistance(
-      tripLocation,
-      {
-        latitude: attraction.latitude,
-        longitude: attraction.longitude,
-      }
-    );
+    attractions.map((attraction) => {
+      const distanceKm = calculateDistance(
+        tripLocation,
+        {
+          latitude: attraction.latitude,
+          longitude: attraction.longitude,
+        }
+      );
 
-    return {
-      attraction,
-      suitability: calculateWeatherSuitability(
+      return {
         attraction,
-        forecast
-      ),
-      distanceKm,
-      estimatedTravelTimeMinutes:
-        estimateTravelTimeMinutes(distanceKm),
-    };
-  });
+        suitability: calculateWeatherSuitability(
+          attraction,
+          forecast
+        ),
+        distanceKm,
+        estimatedTravelTimeMinutes:
+          estimateTravelTimeMinutes(distanceKm),
+      };
+    });
 
-    const recommendedAttractions = evaluatedAttractions
+  const attractionLimit = {
+    relaxed: 2,
+    balanced: 3,
+    intense: 4,
+  }[preferences.pace];
+
+  const eligibleAttractions = evaluatedAttractions
     .filter((item) => item.suitability.score > 0)
     .filter((item) =>
       isAttractionOpenOnDate(
@@ -222,19 +229,92 @@ export function evaluateAttractionsForTrip(
       }
 
       return a.distanceKm - b.distanceKm;
-    })
-    .slice(0, {
-      relaxed: 2,
-      balanced: 3,
-      intense: 4,
-    }[preferences.pace]);
+    });
+
+  const selected: EvaluatedAttraction[] = [];
+  const selectedIds = new Set<string>();
+  const coveredCategories = new Set<string>();
+
+  let remainingBudget = preferences.budget;
+
+  // First, prioritise coverage of required categories.
+  while (
+    selected.length < attractionLimit &&
+    preferences.interests.some(
+      (category) => !coveredCategories.has(category)
+    )
+  ) {
+    const bestCandidate = eligibleAttractions
+      .filter((item) => !selectedIds.has(item.attraction.id))
+      .filter(
+        (item) =>
+          (item.attraction.spendingMax ?? Infinity) <=
+          remainingBudget
+      )
+      .map((item) => ({
+        item,
+        newCategories: item.attraction.categories.filter(
+          (category) =>
+            preferences.interests.includes(category) &&
+            !coveredCategories.has(category)
+        ),
+      }))
+      .filter((candidate) => candidate.newCategories.length > 0)
+      .sort((a, b) => {
+        if (b.newCategories.length !== a.newCategories.length) {
+          return b.newCategories.length - a.newCategories.length;
+        }
+
+        if (
+          b.item.suitability.score !==
+          a.item.suitability.score
+        ) {
+          return (
+            b.item.suitability.score -
+            a.item.suitability.score
+          );
+        }
+
+        return a.item.distanceKm - b.item.distanceKm;
+      })[0];
+
+    if (!bestCandidate) break;
+
+    selected.push(bestCandidate.item);
+    selectedIds.add(bestCandidate.item.attraction.id);
+
+    remainingBudget -=
+      bestCandidate.item.attraction.spendingMax!;
+
+    bestCandidate.newCategories.forEach((category) =>
+      coveredCategories.add(category)
+    );
+  }
+
+  // Fill remaining slots with the best eligible attractions.
+  for (const item of eligibleAttractions) {
+    if (selected.length >= attractionLimit) break;
+    if (selectedIds.has(item.attraction.id)) continue;
+
+    const cost = item.attraction.spendingMax;
+
+    if (cost === null || cost > remainingBudget) continue;
+
+    selected.push(item);
+    selectedIds.add(item.attraction.id);
+    remainingBudget -= cost;
+  }
+
+  const unmetCategories = preferences.interests.filter(
+    (category) => !coveredCategories.has(category)
+  );
 
   return {
-    recommendedAttractions,
+    recommendedAttractions: selected,
     alternativeSuggestion: null,
+    unmetCategories,
   };
 }
-
 /**
  * Finds the best weather-compatible and budget-compatible
  * replacement attraction.

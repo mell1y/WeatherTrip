@@ -63,7 +63,7 @@ const preferences: PlannerPreferences = {
   pace: "balanced",
 };
 
-describe("Weather-aware Replacement Selector", () => {
+describe("Weather-aware Replacement Selector", { timeout: 5000 }, () => {
   it("should select an indoor attraction during heavy rain", () => {
     const original = createAttraction(
       "A1",
@@ -570,6 +570,131 @@ it("should limit intense pace to 4 attractions", () => {
 });
 
 
+
+it("should cover multiple required categories within the attraction limit", () => {
+  const nature = createAttraction(
+    "N1", "Nature Park", "indoor", 1.0, 103.0, ["Nature"]
+  );
+
+  const culture = createAttraction(
+    "C1", "Heritage Museum", "indoor", 1.001, 103.001,
+    ["Culture & Heritage"]
+  );
+
+  nature.spendingMax = 40;
+  culture.spendingMax = 40;
+  culture.operatingHours = [
+  {
+    id: "OH1",
+    days: ["Tuesday"],
+    openTime: "09:00",
+    closeTime: "17:00",
+    isClosed: false,
+    notes: null,
+  },
+];
+
+  const result = evaluateAttractionsForTrip(
+    [nature, culture],
+    { ...rainyForecast, rainProbability: 0 },
+    { latitude: 1.0, longitude: 103.0 },
+    {
+      ...preferences,
+      budget: 100,
+      interests: ["Nature", "Culture & Heritage"],
+      pace: "relaxed",
+    }
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(2);
+  expect(result.unmetCategories).toEqual([]);
+});
+
+it("should not exceed the total trip budget", () => {
+  const first = createAttraction(
+    "A1", "Attraction One", "indoor", 1.0, 103.0
+  );
+  const second = createAttraction(
+    "A2", "Attraction Two", "indoor", 1.001, 103.001
+  );
+
+  first.spendingMax = 60;
+  second.spendingMax = 60;
+
+  const result = evaluateAttractionsForTrip(
+    [first, second],
+    { ...rainyForecast, rainProbability: 0 },
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, budget: 100, interests: [], pace: "balanced" }
+  );
+
+  const totalCost = result.recommendedAttractions.reduce(
+    (total, item) => total + item.attraction.spendingMax!,
+    0
+  );
+
+  expect(totalCost).toBeLessThanOrEqual(100);
+});
+
+it("should report required categories that cannot fit the attraction limit", () => {
+  const attractions = [
+    createAttraction("N1", "Nature Park", "indoor", 1.0, 103.0, ["Nature"]),
+    createAttraction("C1", "Heritage Museum", "indoor", 1.001, 103.001, ["Culture & Heritage"]),
+    createAttraction("W1", "Water Park", "indoor", 1.002, 103.002, ["Water & Beaches"]),
+  ];
+
+  attractions.forEach((item) => {
+    item.spendingMax = 20;
+  });
+
+  attractions
+  .filter((item) => !item.categories.includes("Nature"))
+  .forEach((item, index) => {
+    item.operatingHours = [
+      {
+        id: `OH${index + 1}`,
+        days: ["Tuesday"],
+        openTime: "09:00",
+        closeTime: "17:00",
+        isClosed: false,
+        notes: null,
+      },
+    ];
+  });
+
+  const result = evaluateAttractionsForTrip(
+    attractions,
+    { ...rainyForecast, rainProbability: 0 },
+    { latitude: 1.0, longitude: 103.0 },
+    {
+      ...preferences,
+      budget: 100,
+      interests: ["Nature", "Culture & Heritage", "Water & Beaches"],
+      pace: "relaxed",
+    }
+  );
+    expect(result.recommendedAttractions).toHaveLength(2);
+expect(result.unmetCategories).toHaveLength(1);
+});
+
+it("should not treat unknown attraction costs as free", () => {
+  const attraction = createAttraction(
+    "U1", "Unknown Cost Attraction", "indoor", 1.0, 103.0, ["Nature"]
+  );
+  attraction.spendingMax = null;
+
+  const result = evaluateAttractionsForTrip(
+    [attraction],
+    { ...rainyForecast, rainProbability: 0 },
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, interests: ["Nature"] }
+  );
+
+  expect(result.recommendedAttractions).toHaveLength(0);
+});
+
+
+
 it("should consider other scheduled activities when checking replacement budget", () => {
   const original = createAttraction(
     "A1",
@@ -702,6 +827,4 @@ it("should estimate travel time between two attractions", () => {
     estimateTravelTimeMinutes(11.1195)
   );
 });
-
-});    
-
+});
