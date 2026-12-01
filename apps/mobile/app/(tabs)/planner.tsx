@@ -6,7 +6,6 @@ import { usePlan } from '../../contexts/PlanContext';
 import { useAttractions } from '../../utils/attractionsStore';
 import { useForecastVersion } from '../../utils/forecastStore';
 import { checkSlot, formatHour, rainAt, suggestHour } from '../../utils/plan';
-import { PlanTools } from '../../components/PlanTools';
 
 export default function PlannerScreen() {
   useForecastVersion();
@@ -30,12 +29,7 @@ export default function PlannerScreen() {
       <FlatList
         data={rows}
         keyExtractor={(r) => r.attractionId}
-        ListHeaderComponent={
-          <>
-            <ExplainPlan />
-            <PlanTools />
-          </>
-        }
+        ListHeaderComponent={<ExplainPlan />}
         renderItem={({ item: r }) => {
           const warning = checkSlot(r.attraction, r.hour);
           return (
