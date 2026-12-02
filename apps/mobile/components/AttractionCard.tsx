@@ -1,4 +1,3 @@
-// components/AttractionCard.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -9,6 +8,7 @@ import { openStatus } from '../utils/picks';
 interface AttractionCardProps {
   attraction: Attraction;
   note?: string;
+  onPress?: (a: Attraction) => void;
 }
 
 // Android can measure wide mono text with a fallback font before the real
@@ -38,11 +38,10 @@ const Tag = memo(function Tag({ label }: { label: string }) {
   );
 });
 
-// memo: when the filter changes, cards that stay in the list keep the same
-// `attraction` and `note`, so they skip re-rendering entirely.
 export const AttractionCard = memo(function AttractionCard({
   attraction,
   note,
+  onPress,
 }: AttractionCardProps) {
   const { isSaved, toggleSaved } = useSaved();
   const saved = isSaved(attraction.id);
@@ -51,7 +50,10 @@ export const AttractionCard = memo(function AttractionCard({
   const price = formatPrice(attraction.priceMYR);
 
   return (
-    <View className="mb-2 rounded-lg border border-line bg-surface p-3 dark:border-line-dark dark:bg-surface-dark">
+    <Pressable
+      onPress={() => onPress?.(attraction)}
+      className="mb-2 rounded-lg border border-line bg-surface p-3 dark:border-line-dark dark:bg-surface-dark"
+    >
       <View className="flex-row items-start justify-between">
         <View className="flex-1 pr-2">
           <Text
@@ -105,6 +107,6 @@ export const AttractionCard = memo(function AttractionCard({
           {price}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 });

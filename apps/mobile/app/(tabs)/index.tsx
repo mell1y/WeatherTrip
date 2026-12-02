@@ -1,113 +1,242 @@
-// app/(tabs)/index.tsx
-import { useRouter } from 'expo-router';
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { AttractionCard } from '../../components/AttractionCard';
-import { usePreferences } from '../../contexts/PreferencesContext';
-import type { Setting } from '../../types';
+import { AttractionDetailModal } from '../../components/AttractionDetailModal';
+import {
+  DEFAULT_FILTERS,
+  FilterSheet,
+  countActive,
+  type Filters,
+} from '../../components/FilterSheet';
+import { useLocation } from '../../contexts/LocationContext';
+import type { Attraction } from '../../types';
 import { useAttractions } from '../../utils/attractionsStore';
-import { useForecastVersion } from '../../utils/forecastStore';
-import { score, whyLine } from '../../utils/picks';
+import { DISTRICTS, distanceKm, type Point } from '../../utils/geo';
+import { whyLine } from '../../utils/picks';
 
-type SettingFilter = 'all' | Setting;
-const CHIPS: { value: SettingFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'outdoor', label: 'Outdoor' },
-  { value: 'indoor', label: 'Indoor' },
-];
+const HINT_KEY = 'hint_tap_for_details_dismissed';
 
-// Stops Android from clipping the last character of wide mono text
-const MONO_FIX = { paddingRight: 2, includeFontPadding: false } as const;
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(t);
+  }, [value, delayMs]);
+  return debounced;
+}
 
-type Pick = {
-  attraction: ReturnType<typeof useAttractions>[number];
-  note: ReturnType<typeof whyLine>;
-};
+function matches(a: Attraction, f: Filters, q: string) {
+  return (
+    (f.setting === 'all' || a.setting === f.setting) &&
+    (f.price === 'all' || (f.price === 'free' ? a.priceMYR === 0 : a.priceMYR > 0)) &&
+    (f.category === 'all' || a.interest === f.category) &&
+    a.name.toLowerCase().includes(q)
+  );
+}
 
-const keyExtractor = (item: Pick) => item.attraction.id;
+function summary(f: Filters) {
+  return [
+    f.setting !== 'all' && (f.setting === 'indoor' ? 'Indoor' : 'Outdoor'),
+    f.price !== 'all' && (f.price === 'free' ? 'Free' : 'Paid'),
+    f.category !== 'all' && f.category[0].toUpperCase() + f.category.slice(1),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
-export default function HomeScreen() {
-  // Re-renders when a new forecast arrives; the version also busts the memo below
-  const forecastVersion = useForecastVersion();
+type Row = { attraction: Attraction; km: number | null };
+const keyExtractor = (item: Row) => item.attraction.id;
+
+export default function ExploreScreen() {
   const attractions = useAttractions();
-  const router = useRouter();
-  const { setting, interests } = usePreferences();
-  // null = follow the saved preference until the user taps a chip
-  const [override, setOverride] = useState<SettingFilter | null>(null);
-  const filter: SettingFilter = override ?? setting;
+  const { coords, denied, loading, requestLocation, clearLocation } = useLocation();
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [district, setDistrict] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Row | null>(null);
+  const [showHint, setShowHint] = useState(false);
 
-  // The chips use `filter` so they respond instantly; the heavy list work uses
-  // the deferred value so React can paint the tap first and build the list after.
-  const deferredFilter = useDeferredValue(filter);
+  const debouncedQuery = useDebounced(query.trim().toLowerCase(), 250);
+  const dFilters = useDeferredValue(filters);
+  const activeCount = countActive(filters);
 
-  // Filter, score and build the "why" line once per change, not once per
-  // comparison or per render. Sorting by a precomputed score avoids calling
-  // score() O(n log n) times.
-  const picks: Pick[] = useMemo(
-    () =>
-      attractions
-        .filter(
-          (a) =>
-            interests.includes(a.interest) &&
-            (deferredFilter === 'all' || a.setting === deferredFilter)
-        )
-        .map((a) => ({ attraction: a, s: score(a), note: whyLine(a) }))
-        .sort((x, y) => y.s - x.s)
-        .map(({ attraction, note }) => ({ attraction, note })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [attractions, interests, deferredFilter, forecastVersion]
+  // Beginner tip: shown until dismissed once
+  useEffect(() => {
+    AsyncStorage.getItem(HINT_KEY)
+      .then((v) => setShowHint(v !== '1'))
+      .catch(() => setShowHint(true));
+  }, []);
+
+  const dismissHint = useCallback(() => {
+    setShowHint(false);
+    AsyncStorage.setItem(HINT_KEY, '1').catch(() => {});
+  }, []);
+
+  // GPS wins; otherwise the chosen district; otherwise no sorting
+  const center: Point | null =
+    coords ?? DISTRICTS.find((d) => d.name === district)?.center ?? null;
+
+  const visible: Row[] = useMemo(() => {
+    const rows = attractions
+      .filter((a) => matches(a, dFilters, debouncedQuery))
+      .map((a) => ({ attraction: a, km: center ? distanceKm(center, a) : null }));
+    if (center) rows.sort((x, y) => (x.km ?? 0) - (y.km ?? 0));
+    return rows;
+  }, [attractions, dFilters, debouncedQuery, center]);
+
+  const countFor = useCallback(
+    (f: Filters) => attractions.filter((a) => matches(a, f, debouncedQuery)).length,
+    [attractions, debouncedQuery]
+  );
+
+  const kmById = useMemo(() => new Map(visible.map((r) => [r.attraction.id, r.km])), [visible]);
+
+  const openDetail = useCallback(
+    (a: Attraction) => setSelected({ attraction: a, km: kmById.get(a.id) ?? null }),
+    [kmById]
   );
 
   const renderItem = useCallback(
-    ({ item }: { item: Pick }) => (
-      <AttractionCard attraction={item.attraction} note={item.note} />
+    ({ item }: { item: Row }) => (
+      <View>
+        <AttractionCard
+          attraction={item.attraction}
+          note={whyLine(item.attraction)}
+          onPress={openDetail}
+        />
+        {item.km !== null && (
+          <Text className="mb-2 px-1 text-muted dark:text-muted-dark">
+            {item.km.toFixed(1)} km away
+          </Text>
+        )}
+      </View>
     ),
-    []
+    [openDetail]
   );
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
-      <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">
-        Your Johor picks
-      </Text>
-
-      <Pressable onPress={() => router.push('/settings')} className="mb-3 mt-1">
-        <Text className="text-sm text-muted dark:text-muted-dark">
-          Based on your preferences ·{' '}
-          <Text className="text-brand">Change</Text>
-        </Text>
-      </Pressable>
-
-      <View className="mb-3 flex-row gap-2">
-        {CHIPS.map((c) => {
-          const active = filter === c.value;
-          return (
-            <Pressable
-              key={c.value}
-              onPress={() => setOverride(c.value)}
-              className={`rounded-full px-4 py-1.5 ${
-                active ? 'bg-brand' : 'bg-surface dark:bg-surface-dark'
-              }`}
-            >
-              <Text
-                style={MONO_FIX}
-                className={`font-mono text-xs uppercase tracking-wider ${
-                  active ? 'text-white' : 'text-muted dark:text-muted-dark'
-                }`}
-              >
-                {c.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+      {/* mr-14 leaves room for the floating settings gear at top right */}
+            {/* Gear lives in this strip, so the search box can use the full width */}
+            {/* Title row: shares the strip with the floating gear (mr-14 keeps clear of it) */}
+      <View style={{ height: 52, justifyContent: 'center' }} className="mr-14">
+        <Text className="font-serif text-2xl text-ink dark:text-ink-dark">Explore Johor</Text>
       </View>
 
-      <Text style={MONO_FIX} className="mb-3 font-mono text-xs text-muted dark:text-muted-dark">
-        {picks.length} {picks.length === 1 ? 'place matches' : 'places match'} right now
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search places"
+        placeholderTextColor="#9ca3af"
+        className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark"
+      />
+
+      {/* Filter + location controls */}
+      <View className="mb-2 flex-row items-center gap-2">
+        <Pressable
+          onPress={() => setSheetOpen(true)}
+          className={`flex-row items-center gap-1.5 rounded-lg border px-3 py-2 ${
+            activeCount > 0
+              ? 'border-brand bg-brand/10'
+              : 'border-line bg-surface dark:border-line-dark dark:bg-surface-dark'
+          }`}
+        >
+          <Ionicons name="options-outline" size={18} color="#D97706" />
+          <Text className="text-ink dark:text-ink-dark">Filter</Text>
+          {activeCount > 0 && (
+            <View className="h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1">
+              <Text className="text-xs text-white">{activeCount}</Text>
+            </View>
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            setDistrict(null);
+            requestLocation();
+          }}
+          disabled={loading}
+          className="flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-brand px-3 py-2"
+        >
+          {loading && <ActivityIndicator color="#fff" />}
+          <Text className="text-white" numberOfLines={1}>
+            {coords ? 'Location on · refresh' : 'Use my location'}
+          </Text>
+        </Pressable>
+
+        {coords && (
+          <Pressable
+            onPress={clearLocation}
+            accessibilityLabel="Turn off location"
+            className="flex-row items-center gap-1 rounded-lg border border-line bg-surface px-3 py-2 dark:border-line-dark dark:bg-surface-dark"
+          >
+            <Ionicons name="location-outline" size={16} color="#9ca3af" />
+            <Text className="text-muted dark:text-muted-dark">Off</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {denied && !coords && (
+        <Text className="mb-2 text-muted dark:text-muted-dark">
+          Location is off. Pick a district to sort by distance:
+        </Text>
+      )}
+
+      {!coords && (denied || district) && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2">
+          <View className="flex-row gap-2">
+            {DISTRICTS.map((d) => {
+              const active = district === d.name;
+              return (
+                <Pressable
+                  key={d.name}
+                  onPress={() => setDistrict(active ? null : d.name)}
+                  className={`rounded-full px-3 py-1.5 ${
+                    active ? 'bg-brand' : 'bg-surface dark:bg-surface-dark'
+                  }`}
+                >
+                  <Text className={active ? 'text-white' : 'text-muted dark:text-muted-dark'}>
+                    {d.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+      )}
+
+      {/* First-time tip */}
+      {showHint && (
+        <View className="mb-2 flex-row items-center gap-2 rounded-lg border border-brand/40 bg-brand/10 px-3 py-2">
+          <Ionicons name="hand-left-outline" size={18} color="#D97706" />
+          <Text className="flex-1 text-xs text-ink dark:text-ink-dark">
+            Tip: tap any place to see its full details and where it is on the map.
+          </Text>
+          <Pressable onPress={dismissHint} hitSlop={10} accessibilityLabel="Dismiss tip">
+            <Ionicons name="close" size={18} color="#9ca3af" />
+          </Pressable>
+        </View>
+      )}
+
+      <Text className="mb-2 text-xs text-muted dark:text-muted-dark">
+        {visible.length} place{visible.length === 1 ? '' : 's'}
+        {activeCount > 0 ? ` · ${summary(filters)}` : ''}
+        {center ? ' · nearest first' : ''}
       </Text>
 
       <FlatList
-        data={picks}
+        data={visible}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
         initialNumToRender={8}
@@ -116,10 +245,25 @@ export default function HomeScreen() {
         removeClippedSubviews
         ListEmptyComponent={
           <Text className="mt-6 px-6 text-center text-muted dark:text-muted-dark">
-            No matches yet. Try another chip, or change your interests in Settings.
+            Nothing matches. Try a different search or reset the filters.
           </Text>
         }
         contentContainerStyle={{ paddingBottom: 24 }}
+      />
+
+      <FilterSheet
+        visible={sheetOpen}
+        applied={filters}
+        countFor={countFor}
+        onApply={setFilters}
+        onClose={() => setSheetOpen(false)}
+      />
+
+      <AttractionDetailModal
+        attraction={selected?.attraction ?? null}
+        km={selected?.km ?? null}
+        user={coords}
+        onClose={() => setSelected(null)}
       />
     </View>
   );

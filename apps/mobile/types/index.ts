@@ -30,3 +30,19 @@ export interface PlanItem {
   attractionId: string;
   hour: number; // 0-23, Kuala Lumpur time
 }
+
+export interface Attraction {
+  id: string;
+  name: string;
+  interest: Interest;
+  setting: Setting;
+  latitude: number;
+  longitude: number;
+  priceMYR: number;
+  opensAt: string;
+  closesAt: string;
+  timezone: 'Asia/Kuala_Lumpur';
+  description?: string;
+  address?: string;
+  categoryLabel?: string;
+}

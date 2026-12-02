@@ -1,5 +1,5 @@
-import { getRain } from './forecastStore';
 import type { Attraction } from '../types';
+import { getRain } from './forecastStore';
 
 export const RAIN_LIKELY = 50;
 

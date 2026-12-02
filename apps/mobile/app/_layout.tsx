@@ -29,7 +29,7 @@ function RootNavigator() {
     prefs.isLoading || saved.isLoading || loading || !attractionsReady || !fontsLoaded;
 
   const needsLogin = available && !gateCleared;
-  const onLogin = (segments as string[])[0] === 'login';
+  const onLogin = ['login', 'sign-in', 'sign-up'].includes((segments as string[])[0]);
 
   useEffect(() => {
     if (loading || stillLoading) return;
@@ -47,6 +47,8 @@ function RootNavigator() {
           <Stack>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+            <Stack.Screen name="sign-up" options={{ headerShown: false }} />
           </Stack>
         </View>
       )}

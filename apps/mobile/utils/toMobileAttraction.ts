@@ -22,6 +22,7 @@ export function toMobileAttraction(a: CoreAttraction): Attraction {
   // Today's weekday in Kuala Lumpur, not the device's
   const today = DAYS[new Date(Date.now() + 8 * 3600 * 1000).getUTCDay()];
   const hours = a.operatingHours.find((h) => h.days.includes(today as never));
+  const extra = a as unknown as { description?: string | null; address?: string | null };
 
   return {
     id: a.id,
@@ -34,5 +35,8 @@ export function toMobileAttraction(a: CoreAttraction): Attraction {
     opensAt: hours && !hours.isClosed ? hhmm(hours.openTime, '00:00') : '00:00',
     closesAt: hours && !hours.isClosed ? hhmm(hours.closeTime, '23:59') : '23:59',
     timezone: 'Asia/Kuala_Lumpur',
+    description: extra.description ?? undefined,
+    address: extra.address ?? undefined,
+    categoryLabel: a.categories[0],
   };
 }

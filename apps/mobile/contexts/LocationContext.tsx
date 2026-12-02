@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { createContext, ReactNode, useContext, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 
 export type Coords = { latitude: number; longitude: number };
 
@@ -8,6 +8,7 @@ type LocationCtx = {
   denied: boolean;
   loading: boolean;
   requestLocation: () => Promise<void>;
+  clearLocation: () => void;
 };
 
 const Ctx = createContext<LocationCtx | null>(null);
@@ -17,10 +18,18 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const [denied, setDenied] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const requestLocation = async () => {
+  // Fetches a fresh position on every call, so tapping again refreshes it
+  const requestLocation = useCallback(async () => {
     setLoading(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (!(await Location.hasServicesEnabledAsync())) {
+        setDenied(true);
+        return;
+      }
+      let { status } = await Location.getForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        status = (await Location.requestForegroundPermissionsAsync()).status;
+      }
       if (status !== 'granted') {
         setDenied(true);
         return;
@@ -29,22 +38,26 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
-      setCoords({
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-      });
+      setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
     } catch {
       setDenied(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  return (
-    <Ctx.Provider value={{ coords, denied, loading, requestLocation }}>
-      {children}
-    </Ctx.Provider>
+  // Switch location off: forget the position so the app goes back to free browsing
+  const clearLocation = useCallback(() => {
+    setCoords(null);
+    setDenied(false);
+  }, []);
+
+  const value = useMemo(
+    () => ({ coords, denied, loading, requestLocation, clearLocation }),
+    [coords, denied, loading, requestLocation, clearLocation]
   );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useLocation() {
