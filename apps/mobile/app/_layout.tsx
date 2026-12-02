@@ -14,6 +14,7 @@ import { PreferencesProvider, usePreferences } from '../contexts/PreferencesCont
 import { SavedProvider, useSaved } from '../contexts/SavedContext';
 import { useAttractionsReady } from '../utils/attractionsStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SettingsProvider } from '../contexts/SettingsContext';
 
 function RootNavigator() {
   const insets = useSafeAreaInsets();
@@ -63,16 +64,18 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <PreferencesProvider>
-      <AuthProvider>
-        <SavedProvider>
-          <AttractionsLoader />
-          <View style={{ flex: 1 }}>
-            <RootNavigator />
-            <GrainOverlay />
-          </View>
-        </SavedProvider>
-      </AuthProvider>
-    </PreferencesProvider>
+    <SettingsProvider>
+      <PreferencesProvider>
+        <AuthProvider>
+          <SavedProvider>
+            <AttractionsLoader />
+            <View style={{ flex: 1 }}>
+              <RootNavigator />
+              <GrainOverlay />
+            </View>
+          </SavedProvider>
+        </AuthProvider>
+      </PreferencesProvider>
+    </SettingsProvider>
   );
 }

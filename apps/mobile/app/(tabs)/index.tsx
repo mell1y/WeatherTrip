@@ -21,6 +21,7 @@ import {
 } from '../../components/FilterSheet';
 import { useLocation } from '../../contexts/LocationContext';
 import { useSaved } from '../../contexts/SavedContext';
+import { useSettings } from '../../contexts/SettingsContext';
 import type { Attraction } from '../../types';
 import { useAttractions } from '../../utils/attractionsStore';
 import { DISTRICTS, distanceKm, type Point } from '../../utils/geo';
@@ -64,6 +65,7 @@ export default function ExploreScreen() {
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const attractions = useAttractions();
   const { blacklistedIds } = useSaved();
+  const { homeDistrict } = useSettings();
   const { coords, denied, loading, requestLocation, clearLocation } = useLocation();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -93,9 +95,10 @@ export default function ExploreScreen() {
     AsyncStorage.setItem(HINT_KEY, '1').catch(() => {});
   }, []);
 
-  // GPS wins; otherwise the chosen district; otherwise no sorting
+    // GPS wins; then the district picked here; then the home district from Settings
+  const activeDistrict = district ?? homeDistrict;
   const center: Point | null =
-    coords ?? DISTRICTS.find((d) => d.name === district)?.center ?? null;
+    coords ?? DISTRICTS.find((d) => d.name === activeDistrict)?.center ?? null;
 
   const visible: Row[] = useMemo(() => {
     const rows = attractions

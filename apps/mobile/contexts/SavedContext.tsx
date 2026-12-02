@@ -19,7 +19,7 @@ const debug = (title: string, msg: string) => {
 export type PlaceStatus = 'will_go' | 'in_progress' | 'visited' | 'blacklisted';
 export interface PlaceMark {
   status?: PlaceStatus;
-  rating?: number; // 1-5, only meaningful when status === 'visited'
+  rating?: number; // 1-5, only meaningful for the rateable status
 }
 
 export const STATUS_LABEL: Record<PlaceStatus, string> = {
@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<PlaceStatus, string> = {
   blacklisted: 'Blacklisted',
 };
 
-// Only places in this category can be rated. Change to 'visited' if you'd rather rate after going.
+// Only places in this category can be rated
 export const RATEABLE_STATUS: PlaceStatus = 'visited';
 
 interface SavedContextValue {
@@ -43,6 +43,8 @@ interface SavedContextValue {
   setRating: (id: string, rating: number) => void;
   isBlacklisted: (id: string) => boolean;
   blacklistedIds: string[];
+  clearBlacklist: () => void;
+  clearRatings: () => void;
 }
 
 const SavedContext = createContext<SavedContextValue | undefined>(undefined);
@@ -182,27 +184,41 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const blacklistedIds = Object.keys(marks).filter((id) => marks[id].status === 'blacklisted');
 
   const setStatus = (id: string, status: PlaceStatus | null) => {
-  setMarks((prev) => {
-    const next = { ...prev };
-    // the rating only survives while the place stays in the rateable category
-    const rating = status === RATEABLE_STATUS ? prev[id]?.rating : undefined;
-    if (!status) delete next[id];
-    else next[id] = { status, rating };
-    return next;
-  });
-  // Blacklisted places disappear from Saved
-  if (status === 'blacklisted' && savedIds.includes(id)) toggleSaved(id);
-};
+    setMarks((prev) => {
+      const next = { ...prev };
+      // the rating only survives while the place stays in the rateable category
+      const rating = status === RATEABLE_STATUS ? prev[id]?.rating : undefined;
+      if (!status) delete next[id];
+      else next[id] = { status, rating };
+      return next;
+    });
+    // Blacklisted places disappear from Saved
+    if (status === 'blacklisted' && savedIds.includes(id)) toggleSaved(id);
+  };
 
   const setRating = (id: string, rating: number) => {
-  setMarks((prev) => {
-    const cur = prev[id];
-    if (cur?.status !== RATEABLE_STATUS) return prev;
-    const value = Math.min(5, Math.max(1, Math.round(rating)));
-    // tapping the same star again clears the rating
-    return { ...prev, [id]: { ...cur, rating: cur.rating === value ? undefined : value } };
-  });
-};
+    setMarks((prev) => {
+      const cur = prev[id];
+      if (cur?.status !== RATEABLE_STATUS) return prev;
+      const value = Math.min(5, Math.max(1, Math.round(rating)));
+      // tapping the same star again clears the rating
+      return { ...prev, [id]: { ...cur, rating: cur.rating === value ? undefined : value } };
+    });
+  };
+
+  const clearBlacklist = () =>
+    setMarks((prev) => {
+      const next = { ...prev };
+      for (const id of Object.keys(next)) if (next[id].status === 'blacklisted') delete next[id];
+      return next;
+    });
+
+  const clearRatings = () =>
+    setMarks((prev) => {
+      const next: Record<string, PlaceMark> = {};
+      for (const [id, m] of Object.entries(prev)) next[id] = { ...m, rating: undefined };
+      return next;
+    });
 
   return (
     <SavedContext.Provider
@@ -216,6 +232,8 @@ export function SavedProvider({ children }: { children: ReactNode }) {
         setRating,
         isBlacklisted,
         blacklistedIds,
+        clearBlacklist,
+        clearRatings,
       }}
     >
       {children}

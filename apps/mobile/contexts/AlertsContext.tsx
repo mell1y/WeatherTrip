@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 
 const STORAGE_KEY = '@weather-trip/alerts';
+const TIME_KEY = '@weather-trip/alerts-time';
 const CHANNEL_ID = 'default';
 
 // Show notifications even while the app is open
@@ -22,12 +23,15 @@ Notifications.setNotificationHandler({
 interface AlertsContextValue {
   enabled: boolean;
   blocked: boolean; // user denied permission, must use system settings
+  reminderHour: number;
+  reminderMinute: number;
   setEnabled: (on: boolean) => Promise<void>;
+  setReminderTime: (hour: number, minute: number) => Promise<void>;
 }
 
 const AlertsContext = createContext<AlertsContextValue | undefined>(undefined);
 
-async function scheduleDailyReminder() {
+async function scheduleDailyReminder(hour: number, minute: number) {
   await Notifications.cancelAllScheduledNotificationsAsync();
   await Notifications.scheduleNotificationAsync({
     content: {
@@ -36,8 +40,8 @@ async function scheduleDailyReminder() {
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: 7,
-      minute: 30,
+      hour,
+      minute,
       channelId: CHANNEL_ID,
     },
   });
@@ -62,6 +66,8 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
 
   const [enabled, setEnabledState] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [reminderHour, setReminderHour] = useState(7);
+  const [reminderMinute, setReminderMinute] = useState(30);
 
   useEffect(() => {
     (async () => {
@@ -70,6 +76,15 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
         const { status } = await Notifications.getPermissionsAsync();
         // Only treat as on if the OS permission is still granted
         setEnabledState(raw === 'true' && status === 'granted');
+
+        const t = await AsyncStorage.getItem(TIME_KEY);
+        if (t) {
+          const [h, m] = t.split(':').map(Number);
+          if (h >= 0 && h < 24 && m >= 0 && m < 60) {
+            setReminderHour(h);
+            setReminderMinute(m);
+          }
+        }
       } catch (e) {
         console.warn('Failed to load alerts setting', e);
       }
@@ -136,7 +151,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
 
       setBlocked(false);
       try {
-        await scheduleDailyReminder();
+        await scheduleDailyReminder(reminderHour, reminderMinute);
       } catch (e) {
         console.warn('Scheduling failed (Expo Go?)', e);
       }
@@ -149,8 +164,23 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const setReminderTime = async (hour: number, minute: number) => {
+    setReminderHour(hour);
+    setReminderMinute(minute);
+    await AsyncStorage.setItem(TIME_KEY, `${hour}:${minute}`).catch(() => {});
+    if (enabled) {
+      try {
+        await scheduleDailyReminder(hour, minute);
+      } catch (e) {
+        console.warn('Rescheduling failed (Expo Go?)', e);
+      }
+    }
+  };
+
   return (
-    <AlertsContext.Provider value={{ enabled, blocked, setEnabled }}>
+    <AlertsContext.Provider
+      value={{ enabled, blocked, reminderHour, reminderMinute, setEnabled, setReminderTime }}
+    >
       {children}
     </AlertsContext.Provider>
   );

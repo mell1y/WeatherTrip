@@ -1,7 +1,7 @@
 // app/(tabs)/_layout.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { useColorScheme } from 'react-native';
+import { useColorScheme } from 'nativewind';
 import ForecastLoader from '../../components/ForecastLoader';
 import { AlertsProvider } from '../../contexts/AlertsContext';
 import { LocationProvider } from '../../contexts/LocationContext';
@@ -13,8 +13,8 @@ const PALETTE = {
 };
 
 export default function TabLayout() {
-  const c = PALETTE[useColorScheme() === 'dark' ? 'dark' : 'light'];
-
+  const { colorScheme } = useColorScheme();
+  const c = PALETTE[colorScheme === 'dark' ? 'dark' : 'light'];
   return (
     <LocationProvider>
       <ForecastLoader />
