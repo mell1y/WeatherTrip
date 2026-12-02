@@ -5,6 +5,7 @@ import {
   findWeatherReplacement,
   rerouteItinerary,
   evaluateAttractionsForTrip,
+  evaluateAttractionsForMultiDayTrip,
   estimateTravelTimeMinutes,
   estimateTravelBetweenAttractions,
 } from "./planner";
@@ -827,4 +828,33 @@ it("should estimate travel time between two attractions", () => {
     estimateTravelTimeMinutes(11.1195)
   );
 });
+});
+
+describe("Multi-day Attraction Planner", () => {
+  it("should not recommend the same attraction on different days", () => {
+    const attractions = [
+      createAttraction("A1", "Park One", "outdoor", 1.0, 103.0),
+      createAttraction("A2", "Park Two", "outdoor", 1.01, 103.01),
+      createAttraction("A3", "Park Three", "outdoor", 1.02, 103.02),
+      createAttraction("A4", "Park Four", "outdoor", 1.03, 103.03),
+    ];
+
+    const sunnyForecast: Forecast = {
+      ...rainyForecast,
+      rainProbability: 0,
+    };
+
+    const result = evaluateAttractionsForMultiDayTrip(
+      attractions,
+      [sunnyForecast, sunnyForecast],
+      { latitude: 1.0, longitude: 103.0 },
+      { ...preferences, pace: "relaxed" }
+    );
+
+    const selectedIds = result.days.flatMap((day) =>
+      day.recommendedAttractions.map((item) => item.attraction.id)
+    );
+
+    expect(new Set(selectedIds).size).toBe(selectedIds.length);
+  });
 });

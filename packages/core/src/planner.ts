@@ -315,6 +315,49 @@ export function evaluateAttractionsForTrip(
     unmetCategories,
   };
 }
+export interface MultiDayAttractionPlanningResult {
+  days: AttractionPlanningResult[];
+  totalCost: number;
+  remainingBudget: number;
+}
+
+export function evaluateAttractionsForMultiDayTrip(
+  attractions: Attraction[],
+  dailyForecasts: Forecast[],
+  tripLocation: TripLocation,
+  preferences: PlannerPreferences
+): MultiDayAttractionPlanningResult {
+  const selectedIds = new Set<string>();
+  const days: AttractionPlanningResult[] = [];
+  let remainingBudget = preferences.budget;
+
+  for (const forecast of dailyForecasts) {
+    const availableAttractions = attractions.filter(
+      (attraction) => !selectedIds.has(attraction.id)
+    );
+
+    const dayPlan = evaluateAttractionsForTrip(
+      availableAttractions,
+      forecast,
+      tripLocation,
+      { ...preferences, budget: remainingBudget }
+    );
+
+    for (const item of dayPlan.recommendedAttractions) {
+      selectedIds.add(item.attraction.id);
+      remainingBudget -= item.attraction.spendingMax ?? 0;
+    }
+
+    days.push(dayPlan);
+  }
+
+  return {
+    days,
+    totalCost: preferences.budget - remainingBudget,
+    remainingBudget,
+  };
+}
+
 /**
  * Finds the best weather-compatible and budget-compatible
  * replacement attraction.

@@ -1,3 +1,19 @@
+import {
+  evaluateAttractionsForMultiDayTrip,
+  type Forecast,
+  type PlannerPreferences,
+} from "@weathertrip/core";
+
+import {
+  getAttractions,
+  getLiveForecast,
+  getCachedForecast,
+  getForecastWithFallback,
+  saveForecastCache,
+} from "@weathertrip/api-client/browser";
+
+import { supabase } from "./supabase";
+
 export interface DayPlan {
   date: string;
   maxTemp: number;
@@ -5,7 +21,7 @@ export interface DayPlan {
   rainChance: number;
   condition: string;
   suitabilityScore: number;
-  activities: { time: string; title: string; type: "Outdoor" | "Indoor"; tip: string }[];
+  activities: { time: string; title: string; type: "Outdoor" | "Indoor" | "Mixed"; tip: string }[];
   packingTips: string[];
 }
 
@@ -15,101 +31,258 @@ export interface TripPlan {
   days: DayPlan[];
 }
 
-function describeWeatherCode(code: number): string {
-  if (code === 0) return "Clear & Sunny";
-  if (code <= 3) return "Partly Cloudy";
-  if (code <= 48) return "Foggy / Misty";
-  if (code <= 67) return "Rainy";
-  if (code <= 77) return "Snowy";
-  if (code <= 82) return "Rain Showers";
-  return "Thunderstorms";
-}
+function getTripDates(startDate: string, endDate: string): string[] {
+  const parseDate = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
 
-export async function generateWeatherTrip(cityQuery: string, tripDays = 3): Promise<TripPlan> {
-  // 1. Convert city name into latitude & longitude
-  const geoRes = await fetch(
-    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityQuery)}&count=1&language=en&format=json`
-  );
-  const geoData = await geoRes.json();
+    const date = new Date(`${value}T00:00:00Z`);
 
-  if (!geoData.results || geoData.results.length === 0) {
-    throw new Error(`Could not find "${cityQuery}". Try another city name.`);
+    return !Number.isNaN(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value
+      ? date
+      : null;
+  };
+
+  const start = parseDate(startDate);
+  const end = parseDate(endDate);
+
+  if (!start || !end) {
+    throw new Error("Please provide valid trip dates.");
   }
 
-  const location = geoData.results[0];
+  if (end < start) {
+    throw new Error("End date cannot be before start date.");
+  }
 
-  // 2. Fetch real forecast for the location
-  const weatherRes = await fetch(
-    `https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=${tripDays}`
+  const duration =
+    Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+
+  if (duration > 7) {
+    throw new Error("Trips cannot exceed 7 days.");
+  }
+
+  return Array.from({ length: duration }, (_, index) => {
+    const date = new Date(start.getTime() + index * 86400000);
+    return date.toISOString().slice(0, 10);
+  });
+}
+
+
+export async function generateWeatherTrip(
+  cityQuery: string,
+  startDate: string,
+  endDate: string,
+  preferences: PlannerPreferences
+): Promise<TripPlan> {
+  const requestedDates = getTripDates(startDate, endDate);
+  // 1. Find the requested destination in Johor, Malaysia.
+const geoRes = await fetch(
+  `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityQuery)}&count=10&language=en&format=json&countryCode=MY`
+);
+
+  if (!geoRes.ok) {
+    throw new Error("Could not search for this destination. Please try again.");
+  }
+
+  const geoData = await geoRes.json();
+
+  const location = geoData.results?.find(
+    (result: { admin1?: string; country_code?: string }) =>
+      result.admin1?.toLowerCase() === "johor" &&
+      result.country_code?.toUpperCase() === "MY"
   );
-  const weatherData = await weatherRes.json();
-  const daily = weatherData.daily;
 
-  // 3. Analyze weather suitability & build smart itinerary per day
-  const days: DayPlan[] = daily.time.map((date: string, index: number) => {
-    const maxTemp = Math.round(daily.temperature_2m_max[index]);
-    const minTemp = Math.round(daily.temperature_2m_min[index]);
-    const rainChance = daily.precipitation_probability_max[index] ?? 0;
-    const condition = describeWeatherCode(daily.weather_code[index]);
+  if (!location) {
+    throw new Error(
+      `"${cityQuery}" was not found in Johor, Malaysia. Please enter a Johor destination.`
+    );
+  }
 
-    const isRainy = rainChance >= 45;
-    const isHot = maxTemp >= 32;
+  // 2. Retrieve real attractions from Supabase.
+  const allAttractions = await getAttractions(supabase);
 
-    const suitabilityScore = isRainy
-      ? Math.max(55, 100 - rainChance)
-      : Math.min(98, 95 - Math.max(0, maxTemp - 30) * 2);
+  const johorAttractions = allAttractions.filter(
+    (attraction) =>
+      attraction.stateOrTerritory.toLowerCase() === "johor"
+  );
 
-    const activities = isRainy
-      ? [
-          {
-            time: "09:30 AM",
-            title: `${location.name} National Museum & Cultural Gallery`,
-            type: "Indoor" as const,
-            tip: `High rain chance (${rainChance}%)—stay dry indoors while exploring local history.`,
-          },
-          {
-            time: "01:00 PM",
-            title: "Artisanal Cafe & Local Food Hall",
-            type: "Indoor" as const,
-            tip: "Great sheltered lunch stop during afternoon showers.",
-          },
-          {
-            time: "04:30 PM",
-            title: "Indoor Craft Workshop or Shopping District",
-            type: "Indoor" as const,
-            tip: "Keep evening plans covered and walkable.",
-          },
-        ]
-      : [
-          {
-            time: "08:30 AM",
-            title: `${location.name} Heritage Walking Tour & Scenic Park`,
-            type: "Outdoor" as const,
-            tip: isHot
-              ? `Expect highs of ${maxTemp}°C—start early before peak midday sun.`
-              : `Pleasant ${maxTemp}°C weather—ideal for outdoor sightseeing.`,
-          },
-          {
-            time: "01:00 PM",
-            title: "Shaded Waterfront Lunch & Local Market",
-            type: "Indoor" as const,
-            tip: "Cool down indoors during the warmest part of the afternoon.",
-          },
-          {
-            time: "05:30 PM",
-            title: "Sunset Viewpoint & Night Street Food Market",
-            type: "Outdoor" as const,
-            tip: `Low rain risk (${rainChance}%) makes evening outdoor dining ideal.`,
-          },
-        ];
+  if (johorAttractions.length === 0) {
+    throw new Error("No Johor attractions were found in the database.");
+  }
+
+  // 3. Retrieve weather using live, cached, and sample fallback.
+const hourlyForecasts = await getForecastWithFallback(
+  location.latitude,
+  location.longitude,
+  async () => {
+    const liveForecast = await getLiveForecast(
+      location.latitude,
+      location.longitude
+    );
+
+    await saveForecastCache(
+      supabase,
+      location.latitude,
+      location.longitude,
+      liveForecast
+    );
+
+    return liveForecast;
+  },
+  false,
+  (latitude, longitude) =>
+    getCachedForecast(supabase, latitude, longitude)
+);
+
+  // 4. Group daytime forecasts by Malaysian local date.
+  const timezone = "Asia/Kuala_Lumpur";
+
+  const getLocalDate = (datetime: string) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(datetime));
+
+  const getLocalHour = (datetime: string) =>
+    Number(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone,
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date(datetime))
+    );
+
+  const groupedForecasts = new Map<string, Forecast[]>();
+
+  for (const forecast of hourlyForecasts) {
+    const hour = getLocalHour(forecast.datetime);
+
+    if (hour < 8 || hour > 18) continue;
+
+    const date = getLocalDate(forecast.datetime);
+
+    if (!groupedForecasts.has(date)) {
+      groupedForecasts.set(date, []);
+    }
+
+    groupedForecasts.get(date)!.push(forecast);
+  }
+
+  const selectedDates = requestedDates;
+
+const missingDate = selectedDates.find(
+  (date) => !groupedForecasts.has(date)
+);
+
+if (missingDate) {
+  throw new Error(
+    `Weather forecast is unavailable for ${missingDate}. Please choose dates within the available forecast period.`
+  );
+}
+
+  // 5. Create one representative forecast for each day.
+  const dailyForecasts: Forecast[] = selectedDates.map((date) => {
+    const forecasts = groupedForecasts.get(date)!;
+
+    return {
+      datetime: `${date}T12:00:00+08:00`,
+      temperature: Math.max(
+        ...forecasts.map((forecast) => forecast.temperature)
+      ),
+      rainProbability: Math.max(
+        ...forecasts.map((forecast) => forecast.rainProbability)
+      ),
+      windSpeed: Math.max(
+        ...forecasts.map((forecast) => forecast.windSpeed)
+      ),
+      thunderstorm: forecasts.some(
+        (forecast) => forecast.thunderstorm
+      ),
+      timezone,
+    };
+  });
+
+  // 6. Generate the multi-day itinerary using the core planner.
+ const plan = evaluateAttractionsForMultiDayTrip(
+  johorAttractions,
+  dailyForecasts,
+  {
+    latitude: location.latitude,
+    longitude: location.longitude,
+  },
+  preferences
+);
+
+  // 7. Convert planner recommendations into the app's display format.
+  const days: DayPlan[] = plan.days.map((day, index) => {
+    const forecasts = groupedForecasts.get(selectedDates[index])!;
+
+    const maxTemp = Math.round(
+      Math.max(...forecasts.map((forecast) => forecast.temperature))
+    );
+
+    const minTemp = Math.round(
+      Math.min(...forecasts.map((forecast) => forecast.temperature))
+    );
+
+    const rainChance = dailyForecasts[index].rainProbability;
+    const windSpeed = dailyForecasts[index].windSpeed;
+    const thunderstorm = dailyForecasts[index].thunderstorm;
+
+    const condition = thunderstorm
+      ? "Thunderstorms"
+      : rainChance >= 60
+        ? "Rainy"
+        : windSpeed >= 30
+          ? "Windy"
+          : maxTemp >= 33
+            ? "Hot"
+            : "Weather-Matched Conditions";
+
+    const recommended = day.recommendedAttractions;
+
+    const activities = recommended.map((item, activityIndex) => ({
+      time: ["08:30 AM", "11:30 AM", "02:30 PM", "05:00 PM"][
+        activityIndex % 4
+      ],
+      title: item.attraction.name,
+      type:
+        item.attraction.environment === "outdoor"
+          ? "Outdoor" as const
+          : item.attraction.environment === "indoor"
+            ? "Indoor" as const
+            : "Mixed" as const,
+      tip:
+        item.suitability.reasons.join(" ") ||
+        item.attraction.description ||
+        "Recommended based on your trip preferences and the weather.",
+    }));
+
+    const suitabilityScore = recommended.length > 0
+      ? Math.round(
+          recommended.reduce(
+            (total, item) => total + item.suitability.score,
+            0
+          ) / recommended.length
+        )
+      : 0;
 
     const packingTips = [
-      ...(isRainy ? ["Compact umbrella or waterproof rain jacket", "Water-resistant footwear"] : ["Sunglasses & SPF 50+ sunscreen"]),
-      ...(isHot ? ["Breathable cotton/linen clothes", "Refillable water bottle"] : ["Light jacket for cooler evenings"]),
+      ...(rainChance >= 60
+        ? ["Compact umbrella or waterproof rain jacket", "Water-resistant footwear"]
+        : ["Sunglasses and sunscreen"]),
+      ...(maxTemp >= 33
+        ? ["Breathable clothing", "Refillable water bottle"]
+        : ["Light clothing for comfortable sightseeing"]),
+      ...(windSpeed >= 30
+        ? ["Prepare for strong winds"]
+        : []),
     ];
 
     return {
-      date,
+      date: selectedDates[index],
       maxTemp,
       minTemp,
       rainChance,
@@ -122,7 +295,7 @@ export async function generateWeatherTrip(cityQuery: string, tripDays = 3): Prom
 
   return {
     city: location.name,
-    country: location.country || "",
+    country: "Malaysia",
     days,
   };
 }
