@@ -857,4 +857,150 @@ describe("Multi-day Attraction Planner", () => {
 
     expect(new Set(selectedIds).size).toBe(selectedIds.length);
   });
+
+  it("should carry the remaining budget across different days", () => {
+  const attractions = [
+    createAttraction("A1", "Park One", "outdoor", 1.0, 103.0),
+    createAttraction("A2", "Park Two", "outdoor", 1.01, 103.01),
+    createAttraction("A3", "Park Three", "outdoor", 1.02, 103.02),
+  ];
+
+  attractions.forEach((attraction) => {
+    attraction.spendingMax = 40;
+  });
+
+  const sunnyForecast: Forecast = {
+    ...rainyForecast,
+    rainProbability: 0,
+  };
+
+  const result = evaluateAttractionsForMultiDayTrip(
+    attractions,
+    [sunnyForecast, sunnyForecast],
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, budget: 100, pace: "relaxed" }
+  );
+
+  expect(result.totalCost).toBeLessThanOrEqual(100);
+  expect(result.remainingBudget).toBeGreaterThanOrEqual(0);
+  expect(result.totalCost + result.remainingBudget).toBe(100);
+  });
+
+  it("should respect the daily attraction limit for relaxed pace", () => {
+  const attractions = [
+    createAttraction("A1", "Park One", "outdoor", 1.0, 103.0),
+    createAttraction("A2", "Park Two", "outdoor", 1.01, 103.01),
+    createAttraction("A3", "Park Three", "outdoor", 1.02, 103.02),
+    createAttraction("A4", "Park Four", "outdoor", 1.03, 103.03),
+    createAttraction("A5", "Park Five", "outdoor", 1.04, 103.04),
+  ];
+
+  const sunnyForecast: Forecast = {
+    ...rainyForecast,
+    rainProbability: 0,
+  };
+
+  const result = evaluateAttractionsForMultiDayTrip(
+    attractions,
+    [sunnyForecast, sunnyForecast],
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, budget: 500, pace: "relaxed" }
+  );
+
+  for (const day of result.days) {
+    expect(day.recommendedAttractions.length).toBeLessThanOrEqual(2);
+  }
+  });
+
+  it("should evaluate attractions using each day's weather forecast", () => {
+  const indoor1 = createAttraction(
+    "A1", "Indoor Museum", "indoor", 1.0, 103.0
+  );
+
+  const indoor2 = createAttraction(
+    "A2", "Indoor Gallery", "indoor", 1.01, 103.01
+  );
+
+  const outdoor = createAttraction(
+    "A3", "Outdoor Park", "outdoor", 1.02, 103.02
+  );
+
+  const rainyDay: Forecast = {
+    ...rainyForecast,
+    rainProbability: 90,
+  };
+
+  const sunnyDay: Forecast = {
+    ...rainyForecast,
+    rainProbability: 0,
+  };
+
+  const result = evaluateAttractionsForMultiDayTrip(
+    [indoor1, indoor2, outdoor],
+    [rainyDay, sunnyDay],
+    { latitude: 1.0, longitude: 103.0 },
+    { ...preferences, pace: "relaxed" }
+  );
+
+  expect(
+    result.days[0].recommendedAttractions.some(
+      (item) => item.attraction.id === "A1"
+    )
+  ).toBe(true);
+
+  expect(
+    result.days[1].recommendedAttractions.some(
+      (item) => item.attraction.id === "A3"
+    )
+  ).toBe(true);
+});
+
+  it("should cover required categories across multiple days", () => {
+  const nature = createAttraction(
+    "N1", "Nature Park", "indoor", 1.0, 103.0, ["Nature"]
+  );
+
+  const culture = createAttraction(
+    "C1", "Heritage Museum", "indoor", 1.01, 103.01,
+    ["Culture & Heritage"]
+  );
+
+    culture.operatingHours = [
+  {
+    id: "C1-hours",
+    days: ["Tuesday"],
+    openTime: "08:00",
+    closeTime: "18:00",
+    isClosed: false,
+    notes: null,
+  },
+];
+
+  const sunnyForecast: Forecast = {
+    ...rainyForecast,
+    rainProbability: 0,
+  };
+
+  const result = evaluateAttractionsForMultiDayTrip(
+    [nature, culture],
+    [sunnyForecast, sunnyForecast],
+    { latitude: 1.0, longitude: 103.0 },
+    {
+      ...preferences,
+      budget: 100,
+      interests: ["Nature", "Culture & Heritage"],
+      pace: "relaxed",
+    }
+  );
+
+  const selectedCategories = result.days.flatMap((day) =>
+    day.recommendedAttractions.flatMap(
+      (item) => item.attraction.categories
+    )
+  );
+
+  expect(selectedCategories).toContain("Nature");
+  expect(selectedCategories).toContain("Culture & Heritage");
+});
+
 });
