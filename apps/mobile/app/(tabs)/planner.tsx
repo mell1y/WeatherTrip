@@ -1,18 +1,27 @@
-// app/(tabs)/planner.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { FlatList, Pressable, Text, View } from 'react-native';
+import { AssistantFab, type AssistantTool } from '../../components/AssistantFab';
 import { ExplainPlan } from '../../components/ExplainPlan';
+import { PlanEngine } from '../../components/PlanEngine';
+import { PlanTools } from '../../components/PlanTools';
+import { TripGenerator } from '../../components/TripGenerator';
 import { usePlan } from '../../contexts/PlanContext';
 import { useAttractions } from '../../utils/attractionsStore';
+import { confirmTwice } from '../../utils/confirm';
 import { useForecastVersion } from '../../utils/forecastStore';
 import { checkSlot, formatHour, rainAt, suggestHour } from '../../utils/plan';
-import { PlanTools } from '../../components/PlanTools';
-import { PlanEngine } from '../../components/PlanEngine';
+
+const NeedStops = () => (
+  <Text className="text-sm text-muted dark:text-muted-dark">
+    Your plan is empty. Use "Generate itinerary" or add places from the Saved tab first.
+  </Text>
+);
 
 export default function PlannerScreen() {
   useForecastVersion();
   const attractions = useAttractions();
-  const { items, removeFromPlan, setHour } = usePlan();
+  const { items, removeFromPlan, setHour, applyItems } = usePlan();
+  const empty = items.length === 0;
 
   const rows = items
     .map((i) => ({ ...i, attraction: attractions.find((a) => a.id === i.attractionId) }))
@@ -21,10 +30,49 @@ export default function PlannerScreen() {
     )
     .sort((a, b) => a.hour - b.hour);
 
+  const clearItinerary = () =>
+    confirmTwice('Clear itinerary?', 'Every stop will be removed from today\'s plan.', () =>
+      applyItems([])
+    );
+
+  const tools: AssistantTool[] = [
+    {
+      key: 'explain',
+      label: 'Explain plan',
+      hint: 'Is my plan a good fit for the weather?',
+      icon: 'chatbubble-ellipses-outline',
+      render: () => (empty ? <NeedStops /> : <ExplainPlan />),
+    },
+    {
+      key: 'check',
+      label: 'Check plan',
+      hint: 'Find problems and ask the AI to review them',
+      icon: 'shield-checkmark-outline',
+      render: () => (empty ? <NeedStops /> : <PlanEngine mode="check" />),
+    },
+    {
+      key: 'generate',
+      label: 'Generate itinerary',
+      hint: 'Build a 1, 3, 5 or 7 day trip',
+      icon: 'map-outline',
+      render: () => <TripGenerator />,
+    },
+    {
+      key: 'fix',
+      label: 'Fix itinerary',
+      hint: 'Fix problems or swap stops',
+      icon: 'construct-outline',
+      render: () => (empty ? <NeedStops /> : <PlanEngine mode="fix" />),
+    },
+  ];
+
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
-      <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">Today's plan</Text>
-      <Text className="mb-4 mt-1 text-sm text-muted dark:text-muted-dark">
+      {/* mr-14 keeps the title clear of the floating settings gear */}
+      <View style={{ height: 52, justifyContent: 'center' }} className="mr-14">
+        <Text className="font-serif text-2xl text-ink dark:text-ink-dark">Today's plan</Text>
+      </View>
+      <Text className="mb-4 text-sm text-muted dark:text-muted-dark">
         Times are Johor time. Use the arrows to move a stop by an hour.
       </Text>
 
@@ -33,9 +81,17 @@ export default function PlannerScreen() {
         keyExtractor={(r) => r.attractionId}
         ListHeaderComponent={
           <>
-            <ExplainPlan />
-            <PlanEngine />
             <PlanTools />
+            {rows.length > 0 && (
+              <View className="mb-3 flex-row items-center justify-between">
+                <Text className="font-mono text-[11px] uppercase tracking-widest text-muted dark:text-muted-dark">
+                  Itinerary · {rows.length} {rows.length === 1 ? 'stop' : 'stops'}
+                </Text>
+                <Pressable onPress={clearItinerary} hitSlop={8}>
+                  <Text className="font-mono text-xs uppercase text-red-500">Clear all</Text>
+                </Pressable>
+              </View>
+            )}
           </>
         }
         renderItem={({ item: r }) => {
@@ -108,11 +164,13 @@ export default function PlannerScreen() {
         }}
         ListEmptyComponent={
           <Text className="mt-6 px-6 text-center text-muted dark:text-muted-dark">
-            Nothing planned yet. Save a place, then tap "Add to plan" in the Saved tab.
+            Nothing planned yet. Tap the ✨ button to generate a trip, or add places from the Saved tab.
           </Text>
         }
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 96 }}
       />
+
+      <AssistantFab tools={tools} />
     </View>
   );
 }

@@ -1,21 +1,23 @@
-// app/(tabs)/trips.tsx
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { useAuth } from '../../contexts/AuthContext';
-import { usePlan } from '../../contexts/PlanContext';
-import { usePreferences } from '../../contexts/PreferencesContext';
-import { fetchDailyForecast } from '../../lib/dailyForecast';
-import { deleteTrip, loadTrips, saveTrip, type SavedTrip } from '../../lib/savedTrips';
-import { useAttractions } from '../../utils/attractionsStore';
-import { formatHour } from '../../utils/plan';
-import { buildTrip, pickStop, type TripDay } from '../../utils/tripBuilder';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
+import { usePlan } from '../contexts/PlanContext';
+import { usePreferences } from '../contexts/PreferencesContext';
+import { fetchDailyForecast } from '../lib/dailyForecast';
+import { deleteTrip, loadTrips, saveTrip, type SavedTrip } from '../lib/savedTrips';
+import { useAttractions } from '../utils/attractionsStore';
+import { formatHour } from '../utils/plan';
+import { buildTrip, pickStop, type TripDay } from '../utils/tripBuilder';
 
 const LENGTHS = [1, 3, 5, 7];
 const MONO_FIX = { paddingRight: 6, includeFontPadding: false } as const;
-const card = 'mb-3 rounded-lg border border-line bg-surface p-3 dark:border-line-dark dark:bg-surface-dark';
+const card = 'mb-3 rounded-lg border border-line bg-screen p-3 dark:border-line-dark dark:bg-screen-dark';
 const label = 'font-mono text-[11px] uppercase tracking-widest text-muted dark:text-muted-dark';
 
-export default function TripsScreen() {
+// Kept outside the component so a trip survives closing the popup
+let lastDays: TripDay[] | null = null;
+
+export function TripGenerator() {
   const attractions = useAttractions();
   const { interests } = usePreferences();
   const { session } = useAuth();
@@ -23,11 +25,16 @@ export default function TripsScreen() {
   const userId = session?.user.id ?? null;
 
   const [length, setLength] = useState(3);
-  const [days, setDays] = useState<TripDay[] | null>(null);
+  const [days, setDaysState] = useState<TripDay[] | null>(lastDays);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedTrip[]>([]);
+
+  const setDays = (d: TripDay[] | null) => {
+    lastDays = d;
+    setDaysState(d);
+  };
 
   const pool = (() => {
     const mine = attractions.filter((a) => interests.includes(a.interest));
@@ -100,12 +107,8 @@ export default function TripsScreen() {
     : 0;
 
   return (
-    <ScrollView
-      className="flex-1 bg-screen dark:bg-screen-dark"
-      contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-    >
-      <Text className="font-serif text-[24px] text-ink dark:text-ink-dark">Johor trips</Text>
-      <Text className="mb-4 mt-1 text-sm text-muted dark:text-muted-dark">
+    <View>
+      <Text className="mb-3 text-sm text-muted dark:text-muted-dark">
         A weather-matched route made from real places that match your interests.
       </Text>
 
@@ -114,7 +117,7 @@ export default function TripsScreen() {
           <Pressable
             key={n}
             onPress={() => setLength(n)}
-            className={`rounded-full px-4 py-1.5 ${length === n ? 'bg-brand' : 'bg-surface dark:bg-surface-dark'}`}
+            className={`rounded-full px-4 py-1.5 ${length === n ? 'bg-brand' : 'bg-screen dark:bg-screen-dark'}`}
           >
             <Text
               style={MONO_FIX}
@@ -199,7 +202,7 @@ export default function TripsScreen() {
               })}
 
               {d.stops.length > 0 && (
-                <Pressable onPress={() => sendToPlanner(dayIdx)} className="mt-3 items-center rounded-lg bg-screen py-2 dark:bg-screen-dark">
+                <Pressable onPress={() => sendToPlanner(dayIdx)} className="mt-3 items-center rounded-lg bg-surface py-2 dark:bg-surface-dark">
                   <Text style={MONO_FIX} className="font-mono text-xs uppercase tracking-wider text-brand">
                     Send day to planner
                   </Text>
@@ -233,6 +236,6 @@ export default function TripsScreen() {
           ))}
         </>
       )}
-    </ScrollView>
+    </View>
   );
 }
