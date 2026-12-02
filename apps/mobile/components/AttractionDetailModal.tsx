@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { useSaved } from '../contexts/SavedContext';
+import { PlaceStatus, RATEABLE_STATUS, STATUS_LABEL, useSaved } from '../contexts/SavedContext';
 import type { Attraction } from '../types';
 import type { Point } from '../utils/geo';
 import { openStatus } from '../utils/picks';
 import { JohorMap } from './JohorMap';
+import { StarRating } from './StarRating';
 
 interface Props {
   attraction: Attraction | null;
@@ -13,8 +14,11 @@ interface Props {
   onClose: () => void;
 }
 
+const STATUSES: PlaceStatus[] = ['will_go', 'in_progress', 'visited', 'blacklisted'];
+
 export function AttractionDetailModal({ attraction: a, km, user, onClose }: Props) {
-  const { isSaved, toggleSaved } = useSaved();
+  const { isSaved, toggleSaved, getMark, setStatus, setRating } = useSaved();
+  const mark = a ? getMark(a.id) : {};
 
   return (
     <Modal visible={!!a} transparent animationType="slide" onRequestClose={onClose}>
@@ -68,6 +72,43 @@ export function AttractionDetailModal({ attraction: a, km, user, onClose }: Prop
                   <Text className="text-muted dark:text-muted-dark">{km.toFixed(1)} km from you</Text>
                 )}
               </View>
+
+              {/* My list: status + rating */}
+              <Text className="mb-1.5 mt-4 text-xs text-muted dark:text-muted-dark">My list</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {STATUSES.map((s) => {
+                  const active = mark.status === s;
+                  const danger = s === 'blacklisted';
+                  return (
+                    <Pressable
+                      key={s}
+                      onPress={() => setStatus(a.id, active ? null : s)}
+                      className={`rounded-full px-3 py-1.5 ${
+                        active
+                          ? danger
+                            ? 'bg-red-500'
+                            : 'bg-brand'
+                          : 'bg-screen dark:bg-screen-dark'
+                      }`}
+                    >
+                      <Text
+                        className={
+                          active ? 'text-white' : danger ? 'text-red-500' : 'text-muted dark:text-muted-dark'
+                        }
+                      >
+                        {STATUS_LABEL[s]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {mark.status === RATEABLE_STATUS && (
+                <View className="mt-3 flex-row items-center gap-2">
+                  <Text className="text-muted dark:text-muted-dark">Your rating</Text>
+                  <StarRating value={mark.rating ?? 0} onChange={(n) => setRating(a.id, n)} size={26} />
+                </View>
+              )}
 
               <Text className="mb-1 mt-4 text-xs text-muted dark:text-muted-dark">
                 Location{user ? ' (blue dot = you)' : ''}

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useSaved } from '../contexts/SavedContext';
+import { STATUS_LABEL, useSaved } from '../contexts/SavedContext';
 import type { Attraction } from '../types';
 import { openStatus } from '../utils/picks';
 
@@ -43,7 +43,8 @@ export const AttractionCard = memo(function AttractionCard({
   note,
   onPress,
 }: AttractionCardProps) {
-  const { isSaved, toggleSaved } = useSaved();
+  const { isSaved, toggleSaved, getMark } = useSaved();
+  const mark = getMark(attraction.id);
   const saved = isSaved(attraction.id);
   const status = openStatus(attraction);
   const closed = status.startsWith('Closed');
@@ -65,6 +66,15 @@ export const AttractionCard = memo(function AttractionCard({
           <View className="mt-1 flex-row flex-wrap gap-1.5">
             <Tag label={attraction.interest} />
             <Tag label={attraction.setting} />
+            {mark.status && mark.status !== 'blacklisted' && (
+              <Tag
+                label={
+                  mark.rating
+                    ? `${STATUS_LABEL[mark.status]} · ${mark.rating}★`
+                    : STATUS_LABEL[mark.status]
+                }
+              />
+            )}
           </View>
         </View>
         <Pressable

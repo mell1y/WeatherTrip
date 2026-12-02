@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 
 const STORAGE_KEY = '@weather-trip/saved';
+const MARKS_KEY = '@weather-trip/marks';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (id: string) => UUID.test(id);
 
@@ -15,11 +16,33 @@ const debug = (title: string, msg: string) => {
   if (DEBUG) Alert.alert(title, msg);
 };
 
+export type PlaceStatus = 'will_go' | 'in_progress' | 'visited' | 'blacklisted';
+export interface PlaceMark {
+  status?: PlaceStatus;
+  rating?: number; // 1-5, only meaningful when status === 'visited'
+}
+
+export const STATUS_LABEL: Record<PlaceStatus, string> = {
+  will_go: 'Will go',
+  in_progress: 'In progress',
+  visited: 'Visited',
+  blacklisted: 'Blacklisted',
+};
+
+// Only places in this category can be rated. Change to 'visited' if you'd rather rate after going.
+export const RATEABLE_STATUS: PlaceStatus = 'visited';
+
 interface SavedContextValue {
   savedIds: string[];
   isSaved: (id: string) => boolean;
   toggleSaved: (id: string) => void;
   isLoading: boolean;
+  // marks
+  getMark: (id: string) => PlaceMark;
+  setStatus: (id: string, status: PlaceStatus | null) => void;
+  setRating: (id: string, rating: number) => void;
+  isBlacklisted: (id: string) => boolean;
+  blacklistedIds: string[];
 }
 
 const SavedContext = createContext<SavedContextValue | undefined>(undefined);
@@ -29,6 +52,7 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id ?? null;
 
   const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [marks, setMarks] = useState<Record<string, PlaceMark>>({});
   const [isLoading, setIsLoading] = useState(true);
   const syncedFor = useRef<string | null>(null);
 
@@ -39,6 +63,11 @@ export function SavedProvider({ children }: { children: ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) setSavedIds(parsed);
+        }
+        const rawMarks = await AsyncStorage.getItem(MARKS_KEY);
+        if (rawMarks) {
+          const parsed = JSON.parse(rawMarks);
+          if (parsed && typeof parsed === 'object') setMarks(parsed);
         }
       } catch (e) {
         console.warn('Failed to load saved places', e);
@@ -54,6 +83,13 @@ export function SavedProvider({ children }: { children: ReactNode }) {
       console.warn('Failed to save places', e)
     );
   }, [savedIds, isLoading]);
+
+  useEffect(() => {
+    if (isLoading) return;
+    AsyncStorage.setItem(MARKS_KEY, JSON.stringify(marks)).catch((e) =>
+      console.warn('Failed to save place marks', e)
+    );
+  }, [marks, isLoading]);
 
   // On sign-in: merge local + remote, upload local-only real ids
   useEffect(() => {
@@ -94,10 +130,13 @@ export function SavedProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, isLoading]);
 
-    // Clear the list when the user signs out or deletes the account
+  // Clear the list when the user signs out or deletes the account
   const prevUser = useRef<string | null>(null);
   useEffect(() => {
-    if (prevUser.current && !userId) setSavedIds([]);
+    if (prevUser.current && !userId) {
+      setSavedIds([]);
+      setMarks({});
+    }
     prevUser.current = userId;
   }, [userId]);
 
@@ -106,6 +145,9 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const toggleSaved = (id: string) => {
     const adding = !savedIds.includes(id);
     setSavedIds((prev) => (adding ? [...prev, id] : prev.filter((x) => x !== id)));
+
+    // Saving a blacklisted place again means the user changed their mind
+    if (adding && marks[id]?.status === 'blacklisted') setStatus(id, null);
 
     if (!supabase) return debug('Not synced', 'Supabase is not configured.');
     if (!userId) return debug('Not synced', 'You are not signed in.');
@@ -134,8 +176,48 @@ export function SavedProvider({ children }: { children: ReactNode }) {
     })();
   };
 
+  // ---- marks (status + rating) ----
+  const getMark = (id: string): PlaceMark => marks[id] ?? {};
+  const isBlacklisted = (id: string) => marks[id]?.status === 'blacklisted';
+  const blacklistedIds = Object.keys(marks).filter((id) => marks[id].status === 'blacklisted');
+
+  const setStatus = (id: string, status: PlaceStatus | null) => {
+  setMarks((prev) => {
+    const next = { ...prev };
+    // the rating only survives while the place stays in the rateable category
+    const rating = status === RATEABLE_STATUS ? prev[id]?.rating : undefined;
+    if (!status) delete next[id];
+    else next[id] = { status, rating };
+    return next;
+  });
+  // Blacklisted places disappear from Saved
+  if (status === 'blacklisted' && savedIds.includes(id)) toggleSaved(id);
+};
+
+  const setRating = (id: string, rating: number) => {
+  setMarks((prev) => {
+    const cur = prev[id];
+    if (cur?.status !== RATEABLE_STATUS) return prev;
+    const value = Math.min(5, Math.max(1, Math.round(rating)));
+    // tapping the same star again clears the rating
+    return { ...prev, [id]: { ...cur, rating: cur.rating === value ? undefined : value } };
+  });
+};
+
   return (
-    <SavedContext.Provider value={{ savedIds, isSaved, toggleSaved, isLoading }}>
+    <SavedContext.Provider
+      value={{
+        savedIds,
+        isSaved,
+        toggleSaved,
+        isLoading,
+        getMark,
+        setStatus,
+        setRating,
+        isBlacklisted,
+        blacklistedIds,
+      }}
+    >
       {children}
     </SavedContext.Provider>
   );

@@ -1,5 +1,6 @@
 // app/(tabs)/explore.tsx
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,10 +11,12 @@ import {
   View,
 } from 'react-native';
 import { AttractionCard } from '../../components/AttractionCard';
+import { AttractionDetailModal } from '../../components/AttractionDetailModal';
 import { JohorMap } from '../../components/JohorMap';
 import { useLocation } from '../../contexts/LocationContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
-import type { Setting } from '../../types';
+import { useSaved } from '../../contexts/SavedContext';
+import type { Attraction, Setting } from '../../types';
 import { useAttractions } from '../../utils/attractionsStore';
 import { DISTRICTS, distanceKm, type Point } from '../../utils/geo';
 
@@ -34,23 +37,26 @@ function useDebounced<T>(value: T, delayMs: number): T {
 }
 
 type Row = {
-  attraction: ReturnType<typeof useAttractions>[number];
+  attraction: Attraction;
   km: number | null;
 };
 
 const keyExtractor = (item: Row) => item.attraction.id;
 
 export default function ExploreScreen() {
+  const router = useRouter();
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const attractions = useAttractions();
   const { interests } = usePreferences();
+  const { isBlacklisted } = useSaved();
   const { coords, denied, loading, requestLocation } = useLocation();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SettingFilter>('all');
   const [district, setDistrict] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Attraction | null>(null);
+  const listRef = useRef<FlatList<Row>>(null);
   const debouncedQuery = useDebounced(query.trim().toLowerCase(), 250);
 
-  // Chips use `filter` so they respond instantly; the list and map use the
-  // deferred value so the tap paints before the heavy work runs.
   const deferredFilter = useDeferredValue(filter);
 
   // GPS wins; otherwise the chosen district; otherwise no sorting
@@ -61,6 +67,7 @@ export default function ExploreScreen() {
     const rows = attractions
       .filter(
         (a) =>
+          !isBlacklisted(a.id) &&
           interests.includes(a.interest) &&
           (deferredFilter === 'all' || a.setting === deferredFilter) &&
           a.name.toLowerCase().includes(debouncedQuery)
@@ -71,15 +78,37 @@ export default function ExploreScreen() {
       }));
     if (center) rows.sort((x, y) => (x.km ?? 0) - (y.km ?? 0));
     return rows;
-  }, [attractions, interests, deferredFilter, debouncedQuery, center]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attractions, interests, deferredFilter, debouncedQuery, center, isBlacklisted]);
 
   // Stable array so the map doesn't re-render on unrelated state changes
   const mapAttractions = useMemo(() => visible.map((v) => v.attraction), [visible]);
 
+  // Opened from Saved: focus that place (works even if filters would hide it)
+  useEffect(() => {
+    if (!focus) return;
+    const target = attractions.find((a) => a.id === focus);
+    if (target) {
+      setSelected(target);
+      const index = visible.findIndex((r) => r.attraction.id === focus);
+      if (index >= 0) {
+        setTimeout(
+          () => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0 }),
+          150
+        );
+      }
+    }
+    // clear the param so tapping the same card again re-triggers this
+    router.setParams({ focus: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, attractions]);
+
+  const selectedKm = selected && center ? distanceKm(center, selected) : null;
+
   const renderItem = useCallback(
     ({ item }: { item: Row }) => (
       <View>
-        <AttractionCard attraction={item.attraction} />
+        <AttractionCard attraction={item.attraction} onPress={setSelected} />
         {item.km !== null && (
           <Text className="mb-2 px-1 text-muted dark:text-muted-dark">
             {item.km.toFixed(1)} km away
@@ -163,9 +192,10 @@ export default function ExploreScreen() {
         )}
       </View>
 
-      <JohorMap attractions={mapAttractions} />
+      <JohorMap attractions={mapAttractions} selectedId={selected?.id ?? null} user={coords} />
 
       <FlatList
+        ref={listRef}
         data={visible}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
@@ -173,6 +203,12 @@ export default function ExploreScreen() {
         maxToRenderPerBatch={6}
         windowSize={7}
         removeClippedSubviews
+        onScrollToIndexFailed={(info) =>
+          listRef.current?.scrollToOffset({
+            offset: info.averageItemLength * info.index,
+            animated: true,
+          })
+        }
         ListEmptyComponent={
           <Text className="mt-6 px-6 text-center text-muted dark:text-muted-dark">
             Nothing matches. Try a different search or filter, or enable more
@@ -180,6 +216,13 @@ export default function ExploreScreen() {
           </Text>
         }
         contentContainerStyle={{ paddingBottom: 24 }}
+      />
+
+      <AttractionDetailModal
+        attraction={selected}
+        km={selectedKm}
+        user={coords}
+        onClose={() => setSelected(null)}
       />
     </View>
   );

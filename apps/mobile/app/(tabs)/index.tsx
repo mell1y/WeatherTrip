@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -19,6 +20,7 @@ import {
   type Filters,
 } from '../../components/FilterSheet';
 import { useLocation } from '../../contexts/LocationContext';
+import { useSaved } from '../../contexts/SavedContext';
 import type { Attraction } from '../../types';
 import { useAttractions } from '../../utils/attractionsStore';
 import { DISTRICTS, distanceKm, type Point } from '../../utils/geo';
@@ -58,7 +60,10 @@ type Row = { attraction: Attraction; km: number | null };
 const keyExtractor = (item: Row) => item.attraction.id;
 
 export default function ExploreScreen() {
+  const router = useRouter();
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const attractions = useAttractions();
+  const { blacklistedIds } = useSaved();
   const { coords, denied, loading, requestLocation, clearLocation } = useLocation();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -66,10 +71,15 @@ export default function ExploreScreen() {
   const [district, setDistrict] = useState<string | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [showHint, setShowHint] = useState(false);
+  const listRef = useRef<FlatList<Row>>(null);
 
   const debouncedQuery = useDebounced(query.trim().toLowerCase(), 250);
   const dFilters = useDeferredValue(filters);
   const activeCount = countActive(filters);
+
+  // Stable set so the list only recomputes when the blacklist really changes
+  const blacklistKey = blacklistedIds.join('|');
+  const blacklist = useMemo(() => new Set(blacklistedIds), [blacklistKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Beginner tip: shown until dismissed once
   useEffect(() => {
@@ -89,15 +99,16 @@ export default function ExploreScreen() {
 
   const visible: Row[] = useMemo(() => {
     const rows = attractions
-      .filter((a) => matches(a, dFilters, debouncedQuery))
+      .filter((a) => !blacklist.has(a.id) && matches(a, dFilters, debouncedQuery))
       .map((a) => ({ attraction: a, km: center ? distanceKm(center, a) : null }));
     if (center) rows.sort((x, y) => (x.km ?? 0) - (y.km ?? 0));
     return rows;
-  }, [attractions, dFilters, debouncedQuery, center]);
+  }, [attractions, blacklist, dFilters, debouncedQuery, center]);
 
   const countFor = useCallback(
-    (f: Filters) => attractions.filter((a) => matches(a, f, debouncedQuery)).length,
-    [attractions, debouncedQuery]
+    (f: Filters) =>
+      attractions.filter((a) => !blacklist.has(a.id) && matches(a, f, debouncedQuery)).length,
+    [attractions, blacklist, debouncedQuery]
   );
 
   const kmById = useMemo(() => new Map(visible.map((r) => [r.attraction.id, r.km])), [visible]);
@@ -106,6 +117,29 @@ export default function ExploreScreen() {
     (a: Attraction) => setSelected({ attraction: a, km: kmById.get(a.id) ?? null }),
     [kmById]
   );
+
+  // Opened from the Saved tab: scroll to the place and open its popup
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const centerRef = useRef(center);
+  centerRef.current = center;
+
+  useEffect(() => {
+    if (!focus) return;
+    const target = attractions.find((a) => a.id === focus);
+    router.setParams({ focus: undefined }); // so tapping the same card again re-triggers
+    if (!target) return;
+
+    // Let the tab switch finish first. No cleanup on purpose: clearing the
+    // param re-runs this effect and a cleanup would cancel the timer.
+    setTimeout(() => {
+      const index = visibleRef.current.findIndex((r) => r.attraction.id === target.id);
+      if (index >= 0) listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
+      const c = centerRef.current;
+      setSelected({ attraction: target, km: c ? distanceKm(c, target) : null });
+    }, 250);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, attractions]);
 
   const renderItem = useCallback(
     ({ item }: { item: Row }) => (
@@ -127,9 +161,7 @@ export default function ExploreScreen() {
 
   return (
     <View className="flex-1 bg-screen p-4 dark:bg-screen-dark">
-      {/* mr-14 leaves room for the floating settings gear at top right */}
-            {/* Gear lives in this strip, so the search box can use the full width */}
-            {/* Title row: shares the strip with the floating gear (mr-14 keeps clear of it) */}
+      {/* Title row: shares the strip with the floating gear (mr-14 keeps clear of it) */}
       <View style={{ height: 52, justifyContent: 'center' }} className="mr-14">
         <Text className="font-serif text-2xl text-ink dark:text-ink-dark">Explore Johor</Text>
       </View>
@@ -236,6 +268,7 @@ export default function ExploreScreen() {
       </Text>
 
       <FlatList
+        ref={listRef}
         data={visible}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
@@ -243,6 +276,12 @@ export default function ExploreScreen() {
         maxToRenderPerBatch={6}
         windowSize={7}
         removeClippedSubviews
+        onScrollToIndexFailed={(info) =>
+          listRef.current?.scrollToOffset({
+            offset: info.averageItemLength * info.index,
+            animated: true,
+          })
+        }
         ListEmptyComponent={
           <Text className="mt-6 px-6 text-center text-muted dark:text-muted-dark">
             Nothing matches. Try a different search or reset the filters.
