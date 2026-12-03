@@ -1,1246 +1,1341 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { generateWeatherTrip, TripPlan } from "@/lib/weatherTrip";
+import React, { useEffect, useMemo, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { supabase } from "../lib/supabase";
 
-type ActivityItem = {
-  time: string;
-  type: "Outdoor" | "Indoor";
-  title: string;
-  tip: string;
-};
-
-type SavedTrip = {
+interface AttractionRow {
   id: string;
-  savedAt: string;
-  style: string;
-  plan: TripPlan;
-};
-
-const FEATURED_CITIES = [
-  {
-    name: "Tokyo",
-    code: "TYO",
-    country: "Japan",
-    vibe: "Neon & Shrines",
-    image:
-      "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=1400&q=80",
-  },
-  {
-    name: "Penang",
-    code: "PEN",
-    country: "Malaysia",
-    vibe: "Heritage & Street Food",
-    image:
-      "https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&w=1400&q=80",
-  },
-  {
-    name: "Seoul",
-    code: "ICN",
-    country: "South Korea",
-    vibe: "Palaces & Cafes",
-    image:
-      "https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=1400&q=80",
-  },
-  {
-    name: "Bali",
-    code: "DPS",
-    country: "Indonesia",
-    vibe: "Cliffs & Temples",
-    image:
-      "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1400&q=80",
-  },
-  {
-    name: "London",
-    code: "LHR",
-    country: "United Kingdom",
-    vibe: "Museums & Royal Parks",
-    image:
-      "https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=1400&q=80",
-  },
-];
-
-const TRAVEL_STYLES = [
-  { label: "Balanced", icon: "🧭", multiplier: 1.0 },
-  { label: "Adventure", icon: "🏔️", multiplier: 1.25 },
-  { label: "Foodie", icon: "🍜", multiplier: 1.1 },
-  { label: "Culture", icon: "🏛️", multiplier: 0.95 },
-  { label: "Luxury", icon: "🥂", multiplier: 1.85 },
-];
-
-function getCityBackdrop(cityName: string): string {
-  const lower = cityName.toLowerCase();
-  const found = FEATURED_CITIES.find((c) => lower.includes(c.name.toLowerCase()));
-  if (found) return found.image;
-  if (lower.includes("kuala lumpur") || lower.includes("kl")) {
-    return "https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&w=1600&q=80";
-  }
-  if (lower.includes("paris")) {
-    return "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1600&q=80";
-  }
-  if (lower.includes("singapore")) {
-    return "https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=1600&q=80";
-  }
-  return "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1600&q=80";
+  poi_code?: string;
+  name: string;
+  description?: string;
+  state_or_territory?: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  categories?: string | string[];
+  environment?: string;
+  weather_considerations?: string | string[];
+  entrance_fee?: number;
+  spending_min?: number;
+  spending_max?: number;
 }
 
-function getWeatherBadge(condition: string, rainChance: number) {
-  const lower = condition.toLowerCase();
-  if (rainChance >= 60 || lower.includes("rain") || lower.includes("storm") || lower.includes("drizzle")) {
-    return { emoji: "🌧️", label: "Rainy", accent: "from-sky-500/30 via-blue-900/40 to-slate-950" };
-  }
-  if (lower.includes("cloud") || lower.includes("overcast") || lower.includes("fog")) {
-    return { emoji: "⛅", label: "Cloudy", accent: "from-indigo-500/25 via-slate-800/40 to-slate-950" };
-  }
-  return { emoji: "☀️", label: "Clear", accent: "from-amber-400/25 via-orange-900/30 to-slate-950" };
+interface PlanStop {
+  hour: number;
+  attractionId: string;
 }
 
-export default function Home() {
-  const [destination, setDestination] = useState("");
-  const [daysCount, setDaysCount] = useState(3);
-  const [travelStyle, setTravelStyle] = useState("Balanced");
+interface DayWeather {
+  date: string;
+  maxTemp: number;
+  minTemp: number;
+  condition: string;
+  rainChance: number;
+}
+
+interface ItineraryDay {
+  stops: PlanStop[];
+  weather?: DayWeather;
+}
+
+interface ItineraryPlanShape {
+  days?: ItineraryDay[];
+  items?: PlanStop[];
+}
+
+interface ItineraryRow {
+  id: string;
+  user_id: string;
+  title: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  plan: ItineraryPlanShape | string;
+  created_at?: string;
+}
+
+interface PackingState {
+  checked: Record<string, boolean>;
+  custom: string[];
+}
+
+const PACKING_STORAGE_KEY = "@weather-trip/packing";
+const USD_RATE = 0.22;
+const RAIN_LIKELY = 70;
+const CANDIDATE_HOURS = [9, 11, 13, 15, 17];
+const MAX_TRIP_DAYS = 7;
+
+function isValidIsoDate(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return false;
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+function getInclusiveTripDays(startIso: string, endIso: string): number | null {
+  if (!isValidIsoDate(startIso) || !isValidIsoDate(endIso)) return null;
+  const start = new Date(`${startIso}T00:00:00`);
+  const end = new Date(`${endIso}T00:00:00`);
+  const msPerDay = 86_400_000;
+  return Math.round((end.getTime() - start.getTime()) / msPerDay) + 1;
+}
+
+function parseStringArray(val?: string | string[]): string[] {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map(String);
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed.map(String) : [val];
+  } catch {
+    return [val];
+  }
+}
+
+function addDaysIso(startIso: string, addDays: number): string {
+  if (!isValidIsoDate(startIso)) return startIso;
+  const base = new Date(`${startIso}T00:00:00`);
+  base.setDate(base.getDate() + addDays);
+  const y = base.getFullYear();
+  const m = String(base.getMonth() + 1).padStart(2, "0");
+  const d = String(base.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatHour(hour: number): string {
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}:00 ${suffix}`;
+}
+
+export default function WeatherTripProPage() {
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  // Attractions & Saved Places
+  const [searchQuery, setSearchQuery] = useState("");
+  const [envFilter, setEnvFilter] = useState<"all" | "indoor" | "outdoor" | "mixed">("all");
+  const [attractions, setAttractions] = useState<AttractionRow[]>([]);
+  const [savedPlaceIds, setSavedPlaceIds] = useState<string[]>([]);
+  const [loadingPlaces, setLoadingPlaces] = useState(false);
+
+  // Itinerary Builder & Live Forecast / AI Explain
+  const [tripTitle, setTripTitle] = useState("Trip: Johor · 2026-12-03 to 2026-12-05");
+  const [startDate, setStartDate] = useState("2026-12-03");
+  const [endDate, setEndDate] = useState("2026-12-05");
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [stopHours, setStopHours] = useState<Record<string, number>>({});
+  const [liveWeather, setLiveWeather] = useState<DayWeather[]>([
+    { date: "2026-12-03", maxTemp: 32, minTemp: 24, condition: "Showers", rainChance: 80 },
+    { date: "2026-12-04", maxTemp: 31, minTemp: 24, condition: "Thunderstorms", rainChance: 90 },
+    { date: "2026-12-05", maxTemp: 33, minTemp: 25, condition: "Partly Cloudy", rainChance: 40 },
+  ]);
+  const [fetchingWeather, setFetchingWeather] = useState(false);
+  const [weatherSourceLabel, setWeatherSourceLabel] = useState("Default Johor Forecast");
+  const [aiExplanation, setAiExplanation] = useState<string>("");
+  const [explainingPlan, setExplainingPlan] = useState(false);
+
+  // PlanTools state
   const [currency, setCurrency] = useState<"MYR" | "USD">("MYR");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [tripPlan, setTripPlan] = useState<TripPlan | null>(null);
-  const [comparePlan, setComparePlan] = useState<TripPlan | null>(null);
-  const [compareCity, setCompareCity] = useState("Tokyo");
-  const [comparing, setComparing] = useState(false);
+  const [shieldNote, setShieldNote] = useState<string | null>(null);
+  const [packing, setPacking] = useState<PackingState>({ checked: {}, custom: [] });
+  const [packingLoaded, setPackingLoaded] = useState(false);
+  const [draftItem, setDraftItem] = useState("");
 
-  // Interactive Views
-  const [activeTab, setActiveTab] = useState<"itinerary" | "boarding" | "map" | "compare">("itinerary");
-  const [selectedDayIndex, setSelectedDayIndex] = useState<number | "all">("all");
-  const [checkedPacking, setCheckedPacking] = useState<Record<string, boolean>>({});
-  const [customPackingItems, setCustomPackingItems] = useState<string[]>([]);
-  const [newPackingInput, setNewPackingInput] = useState("");
-  const [savedTrips, setSavedTrips] = useState<SavedTrip[]>([]);
-  const [toastMsg, setToastMsg] = useState("");
-  const [liveTime, setLiveTime] = useState("");
+  // Saved Itineraries & Saved Trips
+  const [itineraries, setItineraries] = useState<ItineraryRow[]>([]);
+  const [savedTripIds, setSavedTripIds] = useState<string[]>([]);
+  const [expandedTripId, setExpandedTripId] = useState<string | null>(null);
+  const [loadingTrips, setLoadingTrips] = useState(false);
+  const [savingTrip, setSavingTrip] = useState(false);
 
-  // Add Activity Form
-  const [addingDayIdx, setAddingDayIdx] = useState<number | null>(null);
-  const [newActTime, setNewActTime] = useState("Afternoon");
-  const [newActType, setNewActType] = useState<"Outdoor" | "Indoor">("Outdoor");
-  const [newActTitle, setNewActTitle] = useState("");
-  const [newActTip, setNewActTip] = useState("");
+  // Profile & Notification Settings Drawer
+  const [showPrefs, setShowPrefs] = useState(false);
+  const [displayName, setDisplayName] = useState("");
+  const [rainAlertsEnabled, setRainAlertsEnabled] = useState(true);
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(""), 2800);
-  };
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: "info" | "success" | "error";
+  } | null>(null);
+
+  function notify(message: string, tone: "info" | "success" | "error" = "info") {
+    setToast({ message, tone });
+  }
+
+  function validateDateRange(startStr: string, endStr: string): number | null {
+    const days = getInclusiveTripDays(startStr, endStr);
+    if (days === null) {
+      const msg = "Please enter valid Start Date and End Date in YYYY-MM-DD format.";
+      setDateError(msg);
+      return null;
+    }
+    if (endStr < startStr || days < 1) {
+      const msg = "End Date cannot be earlier than Start Date.";
+      setDateError(msg);
+      return null;
+    }
+    if (days > MAX_TRIP_DAYS) {
+      const msg = `Selected range is ${days} days. Maximum trip duration is ${MAX_TRIP_DAYS} days (inclusive).`;
+      setDateError(msg);
+      return null;
+    }
+    setDateError(null);
+    return days;
+  }
 
   useEffect(() => {
-    const updateClock = () => {
-      setLiveTime(
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      );
-    };
-    updateClock();
-    const timer = setInterval(updateClock, 30000);
-    return () => clearInterval(timer);
+    validateDateRange(startDate, endDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate, endDate]);
+
+  const effectiveDays = useMemo(() => {
+    const days = getInclusiveTripDays(startDate, endDate);
+    if (days === null || days < 1) return 1;
+    return Math.min(MAX_TRIP_DAYS, days);
+  }, [startDate, endDate]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(PACKING_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as PackingState;
+        setPacking({
+          checked: parsed.checked ?? {},
+          custom: Array.isArray(parsed.custom) ? parsed.custom : [],
+        });
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setPackingLoaded(true);
+    }
   }, []);
 
   useEffect(() => {
+    if (!packingLoaded) return;
     try {
-      const raw = localStorage.getItem("weathertrip_cockpit_v1");
-      if (raw) setSavedTrips(JSON.parse(raw));
+      window.localStorage.setItem(PACKING_STORAGE_KEY, JSON.stringify(packing));
     } catch {
-      // ignore
+      // ignore storage errors
     }
-  }, []);
+  }, [packing, packingLoaded]);
 
-  const fetchTrip = async (cityToSearch: string) => {
-    if (!cityToSearch.trim()) return;
-    setLoading(true);
-    setError("");
-    setSelectedDayIndex("all");
-    setCheckedPacking({});
-    setCustomPackingItems([]);
-
-    try {
-      const plan = await generateWeatherTrip(cityToSearch.trim(), daysCount);
-      setTripPlan(plan);
-      setActiveTab("itinerary");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load trip plan.");
-      setTripPlan(null);
-    } finally {
-      setLoading(false);
+  const attractionById = useMemo(() => {
+    const map = new Map<string, AttractionRow>();
+    for (const item of attractions) {
+      map.set(item.id, item);
     }
-  };
+    return map;
+  }, [attractions]);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await fetchTrip(destination);
-  };
-
-  const handleRunCompare = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!compareCity.trim()) return;
-    setComparing(true);
-    try {
-      const plan = await generateWeatherTrip(compareCity.trim(), daysCount);
-      setComparePlan(plan);
-    } catch {
-      showToast("Could not load comparison city.");
-    } finally {
-      setComparing(false);
-    }
-  };
-
-  const handleAutoOptimizeRain = () => {
-    if (!tripPlan) return;
-    let swappedCount = 0;
-    const updatedDays = tripPlan.days.map((day) => {
-      if (day.rainChance < 45) return day;
-      return {
-        ...day,
-        activities: day.activities.map((act): ActivityItem => {
-          if (act.type === "Outdoor") {
-            swappedCount++;
-            return {
-              ...act,
-              type: "Indoor",
-              title: `Sheltered Alt: ${act.title}`,
-              tip: `Auto-switched indoors for ${day.rainChance}% precipitation risk.`,
-            };
-          }
-          return act;
-        }),
-      };
-    });
-
-    setTripPlan({ ...tripPlan, days: updatedDays });
-    showToast(
-      swappedCount > 0
-        ? `☔ Protected ${swappedCount} outdoor activities from rain!`
-        : "☀️ All activities already match the forecast!"
+  const filteredAttractions = useMemo(() => {
+    if (envFilter === "all") return attractions;
+    return attractions.filter(
+      (item) => (item.environment || "").toLowerCase() === envFilter
     );
-  };
+  }, [attractions, envFilter]);
 
-  const handleAddActivity = (dayIdx: number, e: React.FormEvent) => {
-    e.preventDefault();
-    if (!tripPlan || !newActTitle.trim()) return;
+  function getHourForAttraction(id: string, indexFallback = 0): number {
+    if (typeof stopHours[id] === "number") return stopHours[id];
+    const defaults = [9, 13, 17];
+    return defaults[indexFallback % defaults.length];
+  }
 
-    const updatedDays = tripPlan.days.map((day, idx) => {
-      if (idx !== dayIdx) return day;
-      const newActivity: ActivityItem = {
-        time: newActTime,
-        type: newActType,
-        title: newActTitle.trim(),
-        tip: newActTip.trim() || `Custom ${travelStyle.toLowerCase()} stop`,
-      };
-      return { ...day, activities: [...day.activities, newActivity] };
+  function rainAtHour(hour: number, dayIndex = 0): number {
+    const baseRain = liveWeather[dayIndex]?.rainChance ?? liveWeather[0]?.rainChance ?? 65;
+    if (hour >= 14 && hour <= 17) return Math.min(100, baseRain + 15);
+    if (hour <= 10) return Math.max(10, baseRain - 20);
+    return baseRain;
+  }
+
+  const selectedStops = useMemo(() => {
+    return selectedIds
+      .map((id, idx) => ({
+        attractionId: id,
+        hour: getHourForAttraction(id, idx),
+        place: attractionById.get(id),
+      }))
+      .filter((s): s is { attractionId: string; hour: number; place: AttractionRow } =>
+        Boolean(s.place)
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds, stopHours, attractionById]);
+
+  const comfortScore = useMemo(() => {
+    if (selectedStops.length === 0) return 0;
+    const total = selectedStops.reduce((sum, s, idx) => {
+      const env = (s.place.environment || "").toLowerCase();
+      const rain = rainAtHour(s.hour, idx % Math.max(1, liveWeather.length));
+      if (env === "outdoor") return sum + Math.max(15, 100 - rain);
+      if (env === "mixed") return sum + Math.max(45, 95 - Math.round(rain * 0.4));
+      return sum + 92;
+    }, 0);
+    return Math.round(total / selectedStops.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedStops, liveWeather]);
+
+  const totalFeesMYR = useMemo(() => {
+    return selectedStops.reduce((sum, s) => sum + (Number(s.place.entrance_fee) || 0), 0);
+  }, [selectedStops]);
+
+  const formattedBudget =
+    currency === "MYR"
+      ? `RM ${totalFeesMYR.toFixed(2)}`
+      : `$${(totalFeesMYR * USD_RATE).toFixed(2)}`;
+
+  function handleWeatherShield() {
+    let moved = 0;
+    let stuck = 0;
+    const nextHours: Record<string, number> = { ...stopHours };
+
+    selectedStops.forEach((s, idx) => {
+      const env = (s.place.environment || "").toLowerCase();
+      const currentRain = rainAtHour(s.hour, idx % Math.max(1, liveWeather.length));
+      if (env !== "outdoor" || currentRain < RAIN_LIKELY) return;
+
+      let bestHour = s.hour;
+      let bestRain = currentRain;
+      for (const h of CANDIDATE_HOURS) {
+        const candidateRain = rainAtHour(h, idx % Math.max(1, liveWeather.length));
+        if (candidateRain < bestRain) {
+          bestRain = candidateRain;
+          bestHour = h;
+        }
+      }
+
+      if (bestHour !== s.hour && bestRain < currentRain) {
+        nextHours[s.attractionId] = bestHour;
+        moved++;
+      } else {
+        stuck++;
+      }
     });
 
-    setTripPlan({ ...tripPlan, days: updatedDays });
-    setNewActTitle("");
-    setNewActTip("");
-    setAddingDayIdx(null);
-    showToast("✨ Added to your itinerary");
-  };
-
-  const handleDeleteActivity = (dayIdx: number, actIdx: number) => {
-    if (!tripPlan) return;
-    const updatedDays = tripPlan.days.map((day, idx) => {
-      if (idx !== dayIdx) return day;
-      return {
-        ...day,
-        activities: day.activities.filter((_, i) => i !== actIdx),
-      };
-    });
-    setTripPlan({ ...tripPlan, days: updatedDays });
-  };
-
-  const handleToggleActivityType = (dayIdx: number, actIdx: number) => {
-    if (!tripPlan) return;
-    const updatedDays = tripPlan.days.map((day, idx) => {
-      if (idx !== dayIdx) return day;
-      return {
-        ...day,
-        activities: day.activities.map((act, i): ActivityItem =>
-          i === actIdx
-            ? { ...act, type: act.type === "Outdoor" ? "Indoor" : "Outdoor" }
-            : act
-        ),
-      };
-    });
-    setTripPlan({ ...tripPlan, days: updatedDays });
-  };
-
-  const handleSaveTrip = () => {
-    if (!tripPlan) return;
-    const entry: SavedTrip = {
-      id: `${tripPlan.city}-${Date.now()}`,
-      savedAt: new Date().toLocaleDateString(),
-      style: travelStyle,
-      plan: tripPlan,
-    };
-    const next = [entry, ...savedTrips.slice(0, 4)];
-    setSavedTrips(next);
-    try {
-      localStorage.setItem("weathertrip_cockpit_v1", JSON.stringify(next));
-    } catch {
-      // ignore
+    setStopHours(nextHours);
+    if (moved === 0 && stuck === 0) {
+      setShieldNote("Nothing to protect. No outdoor stop has a high rain warning.");
+    } else {
+      setShieldNote(
+        `Moved ${moved} outdoor ${moved === 1 ? "stop" : "stops"} to a drier hour.` +
+          (stuck > 0 ? ` ${stuck} had no drier slot.` : "")
+      );
     }
-    showToast(`★ Saved ${tripPlan.city} Boarding Pass!`);
-  };
+  }
 
-  // Weather & Trip Metrics
-  const primaryDay = tripPlan ? tripPlan.days[0] : null;
-  const weatherTheme = primaryDay
-    ? getWeatherBadge(primaryDay.condition, primaryDay.rainChance)
-    : { emoji: "🌤️", label: "Ready", accent: "from-sky-500/20 via-indigo-950/40 to-slate-950" };
+  const autoPackingItems = useMemo(() => {
+    const list = ["Refillable water bottle"];
+    if (selectedStops.some((s) => (s.place.environment || "").toLowerCase() === "outdoor")) {
+      list.push("Sunscreen & sunglasses", "Hat or cap");
+    }
+    const maxRain = liveWeather.reduce((m, w) => Math.max(m, w.rainChance), 0);
+    if (
+      maxRain >= RAIN_LIKELY ||
+      selectedStops.some((s, idx) => rainAtHour(s.hour, idx) >= RAIN_LIKELY)
+    ) {
+      list.push("Compact umbrella or rain jacket");
+    }
+    const allCats = selectedStops
+      .flatMap((s) => parseStringArray(s.place.categories))
+      .join(" ")
+      .toLowerCase();
+    if (allCats.includes("beach") || allCats.includes("island")) {
+      list.push("Swimwear & towel", "Water-resistant bag");
+    }
+    if (allCats.includes("nature") || allCats.includes("adventure") || allCats.includes("wildlife")) {
+      list.push("Insect repellent", "Comfortable walking shoes");
+    }
+    if (allCats.includes("religious") || allCats.includes("culture") || allCats.includes("heritage")) {
+      list.push("Modest attire for temples & heritage sites");
+    }
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedStops, liveWeather]);
 
-  const isRaining = primaryDay
-    ? primaryDay.rainChance >= 55 || primaryDay.condition.toLowerCase().includes("rain")
-    : false;
+  const allPackingItems = useMemo(
+    () => Array.from(new Set([...autoPackingItems, ...packing.custom])),
+    [autoPackingItems, packing.custom]
+  );
 
-  const allPackingItems = tripPlan
-    ? Array.from(
-        new Set([...tripPlan.days.flatMap((d) => d.packingTips), ...customPackingItems])
-      )
-    : [];
-  const packedCount = allPackingItems.filter((item) => checkedPacking[item]).length;
-  const packingProgress =
-    allPackingItems.length > 0
-      ? Math.round((packedCount / allPackingItems.length) * 100)
-      : 0;
+  const packedCount = allPackingItems.filter((item) => packing.checked[item]).length;
 
-  const styleObj = TRAVEL_STYLES.find((s) => s.label === travelStyle) || TRAVEL_STYLES[0];
-  const rate = currency === "MYR" ? 1 : 0.22;
-  const totalActivities = tripPlan
-    ? tripPlan.days.reduce((sum, d) => sum + d.activities.length, 0)
-    : 0;
-  const estimatedBudget = Math.round(totalActivities * 55 * styleObj.multiplier * rate);
+  function togglePackItem(item: string) {
+    setPacking((prev) => ({
+      ...prev,
+      checked: { ...prev.checked, [item]: !prev.checked[item] },
+    }));
+  }
 
-  const avgSuitability = tripPlan
-    ? Math.round(
-        tripPlan.days.reduce((sum, d) => sum + d.suitabilityScore, 0) /
-          tripPlan.days.length
-      )
-    : 0;
+  function handleAddCustomPacking(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = draftItem.trim();
+    if (!trimmed || allPackingItems.includes(trimmed)) return;
+    setPacking((prev) => ({
+      ...prev,
+      custom: [...prev.custom, trimmed],
+    }));
+    setDraftItem("");
+  }
 
-  const visibleDays =
-    tripPlan && selectedDayIndex !== "all"
-      ? [{ day: tripPlan.days[selectedDayIndex], idx: selectedDayIndex }]
-      : tripPlan
-      ? tripPlan.days.map((day, idx) => ({ day, idx }))
-      : [];
+  useEffect(() => {
+    let active = true;
 
-  const cityCode = tripPlan
-    ? tripPlan.city.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "TRP"
-    : "WTP";
+    if (!supabase) {
+      notify(
+        "Supabase client is null. Check NEXT_PUBLIC_SUPABASE_URL and key in apps/web/.env.local.",
+        "error"
+      );
+      setCheckingAuth(false);
+      return;
+    }
+
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (!active) return;
+        setUser(data.user ?? null);
+      })
+      .finally(() => {
+        if (active) setCheckingAuth(false);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setUser(session?.user ?? null);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  async function loadAttractions(keyword = "") {
+    if (!supabase) return;
+    setLoadingPlaces(true);
+
+    try {
+      let query = supabase
+        .from("attractions")
+        .select(
+          "id, poi_code, name, description, state_or_territory, address, latitude, longitude, categories, environment, weather_considerations, entrance_fee, spending_min, spending_max"
+        );
+
+      const trimmed = keyword.trim();
+      if (trimmed) {
+        query = query.or(
+          `name.ilike.%${trimmed}%,address.ilike.%${trimmed}%,poi_code.ilike.%${trimmed}%,description.ilike.%${trimmed}%`
+        );
+      }
+
+      const { data, error } = await query.order("poi_code", { ascending: true }).limit(85);
+      if (error) {
+        notify(`Attractions error: ${error.message}`, "error");
+        setAttractions([]);
+        return;
+      }
+
+      const rows = (data ?? []) as AttractionRow[];
+      setAttractions(rows);
+
+      if (rows.length > 0 && selectedIds.length === 0) {
+        setSelectedIds(rows.slice(0, 3).map((r) => r.id));
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to load attractions", "error");
+    } finally {
+      setLoadingPlaces(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAttractions("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function loadUserBackendData(currentUser: User) {
+    if (!supabase) return;
+    setLoadingTrips(true);
+
+    try {
+      const { data: itinData, error: itinError } = await supabase
+        .from("itineraries")
+        .select("id, user_id, title, start_date, end_date, plan, created_at")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+      if (itinError) {
+        notify(`Load itineraries error: ${itinError.message}`, "error");
+        setItineraries([]);
+      } else {
+        const rows = (itinData ?? []) as ItineraryRow[];
+        setItineraries(rows);
+        if (rows.length > 0 && !expandedTripId) {
+          setExpandedTripId(rows[0].id);
+        }
+      }
+
+      const { data: placesData } = await supabase
+        .from("saved_places")
+        .select("*")
+        .eq("user_id", currentUser.id);
+
+      if (Array.isArray(placesData)) {
+        const ids = placesData
+          .map((p: Record<string, unknown>) =>
+            String(p.attraction_id ?? p.place_id ?? p.id ?? "")
+          )
+          .filter(Boolean);
+        setSavedPlaceIds(ids);
+      }
+
+      const { data: tripsData } = await supabase
+        .from("saved_trips")
+        .select("*")
+        .eq("user_id", currentUser.id);
+
+      if (Array.isArray(tripsData)) {
+        const ids = tripsData
+          .map((t: Record<string, unknown>) =>
+            String(t.itinerary_id ?? t.trip_id ?? t.id ?? "")
+          )
+          .filter(Boolean);
+        setSavedTripIds(ids);
+      }
+
+      const { data: profData } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", currentUser.id)
+        .maybeSingle();
+
+      if (profData && typeof profData === "object") {
+        const p = profData as Record<string, unknown>;
+        if (typeof p.full_name === "string") setDisplayName(p.full_name);
+        else if (typeof p.name === "string") setDisplayName(p.name);
+      }
+
+      const { data: notifData } = await supabase
+        .from("notification_settings")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+      if (notifData && typeof notifData === "object") {
+        const n = notifData as Record<string, unknown>;
+        if (typeof n.rain_alerts === "boolean") setRainAlertsEnabled(n.rain_alerts);
+        else if (typeof n.weather_alerts === "boolean") setRainAlertsEnabled(n.weather_alerts);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to load user backend data", "error");
+    } finally {
+      setLoadingTrips(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!user) {
+      setItineraries([]);
+      setSavedPlaceIds([]);
+      setSavedTripIds([]);
+      return;
+    }
+    loadUserBackendData(user);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  async function handleFetchForecast() {
+    if (!supabase) return;
+    const validDays = validateDateRange(startDate, endDate);
+    if (!validDays) {
+      notify(dateError || "Invalid date range.", "error");
+      return;
+    }
+
+    setFetchingWeather(true);
+    try {
+      const firstSelected = attractionById.get(selectedIds[0]);
+      const lat = firstSelected?.latitude ?? 1.4927;
+      const lon = firstSelected?.longitude ?? 103.7414;
+
+      const { data: fnData, error: fnError } = await supabase.functions.invoke(
+        "forecast-cache",
+        {
+          body: {
+            region: "Johor",
+            start_date: startDate,
+            end_date: endDate,
+            days: validDays,
+            latitude: lat,
+            longitude: lon,
+          },
+        }
+      );
+
+      if (!fnError && fnData) {
+        const rawDays = Array.isArray(fnData)
+          ? fnData
+          : Array.isArray((fnData as { days?: unknown[] }).days)
+            ? (fnData as { days: unknown[] }).days
+            : [];
+
+        if (rawDays.length > 0) {
+          const mapped: DayWeather[] = rawDays.slice(0, validDays).map((d, idx) => {
+            const item = d as Record<string, unknown>;
+            return {
+              date: String(item.date ?? addDaysIso(startDate, idx)),
+              maxTemp: Number(item.maxTemp ?? item.max_temp ?? 32),
+              minTemp: Number(item.minTemp ?? item.min_temp ?? 24),
+              condition: String(item.condition ?? item.summary ?? "Showers"),
+              rainChance: Number(item.rainChance ?? item.rain_chance ?? 70),
+            };
+          });
+          setLiveWeather(mapped);
+          setWeatherSourceLabel("Edge Function: forecast-cache");
+          notify("Fetched Johor forecast via forecast-cache Edge Function!", "success");
+          return;
+        }
+      }
+
+      const { data: cacheRows, error: cacheError } = await supabase
+        .from("forecast_cache")
+        .select("*")
+        .limit(10);
+
+      if (!cacheError && Array.isArray(cacheRows) && cacheRows.length > 0) {
+        const mapped: DayWeather[] = Array.from({ length: validDays }, (_, idx) => {
+          const row = cacheRows[idx % cacheRows.length] as Record<string, unknown>;
+          return {
+            date: String(row.forecast_date ?? row.date ?? addDaysIso(startDate, idx)),
+            maxTemp: Number(row.max_temp ?? row.maxTemp ?? 32),
+            minTemp: Number(row.min_temp ?? row.minTemp ?? 24),
+            condition: String(row.condition ?? "Showers"),
+            rainChance: Number(row.rain_chance ?? row.rainChance ?? 75),
+          };
+        });
+        setLiveWeather(mapped);
+        setWeatherSourceLabel("Table: forecast_cache");
+        notify("Loaded forecast from forecast_cache table.", "success");
+      } else {
+        const generated: DayWeather[] = Array.from({ length: validDays }, (_, idx) => ({
+          date: addDaysIso(startDate, idx),
+          maxTemp: 32,
+          minTemp: 24,
+          condition: idx % 2 === 0 ? "Showers" : "Partly Cloudy",
+          rainChance: idx % 2 === 0 ? 80 : 45,
+        }));
+        setLiveWeather(generated);
+        setWeatherSourceLabel("Johor Local Forecast");
+        notify(
+          fnError
+            ? `Forecast fallback used (${fnError.message}).`
+            : "Updated Johor weather forecast for selected dates.",
+          "info"
+        );
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Forecast lookup failed", "error");
+    } finally {
+      setFetchingWeather(false);
+    }
+  }
+
+  async function handleExplainPlan() {
+    if (!supabase) return;
+    setExplainingPlan(true);
+    try {
+      const chosenPlaces = selectedStops.map((s) => ({
+        name: s.place.name,
+        hour: s.hour,
+        environment: s.place.environment,
+      }));
+
+      const { data, error } = await supabase.functions.invoke("explain", {
+        body: {
+          title: tripTitle,
+          start_date: startDate,
+          end_date: endDate,
+          days: effectiveDays,
+          comfortScore,
+          stops: chosenPlaces,
+          weather: liveWeather,
+        },
+      });
+
+      if (error) {
+        const highRainDays = liveWeather.filter((w) => w.rainChance >= 70).length;
+        setAiExplanation(
+          `Weather Advisory (${highRainDays} high-rain day(s), Comfort ${comfortScore}%): Prioritize indoor or covered Johor stops during afternoon showers, keep outdoor nature/hill stops for drier morning windows, and confirm entrance fees or operating hours before departing.`
+        );
+        notify(`Explain function note: ${error.message}`, "info");
+        return;
+      }
+
+      const text =
+        typeof data === "string"
+          ? data
+          : String(
+              (data as Record<string, unknown>)?.explanation ??
+                (data as Record<string, unknown>)?.message ??
+                JSON.stringify(data)
+            );
+      setAiExplanation(text);
+      notify("Generated plan explanation via explain Edge Function!", "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to explain plan", "error");
+    } finally {
+      setExplainingPlan(false);
+    }
+  }
+
+  async function handleToggleSavePlace(e: React.MouseEvent, placeId: string) {
+    e.stopPropagation();
+    if (!supabase || !user) {
+      notify("Sign in first to save places to saved_places.", "error");
+      return;
+    }
+
+    const alreadySaved = savedPlaceIds.includes(placeId);
+    if (alreadySaved) {
+      setSavedPlaceIds((prev) => prev.filter((id) => id !== placeId));
+      await supabase
+        .from("saved_places")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("attraction_id", placeId);
+      notify("Removed from saved_places.", "info");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("saved_places")
+      .insert({ user_id: user.id, attraction_id: placeId });
+
+    if (error) {
+      notify(`saved_places note: ${error.message}`, "error");
+      return;
+    }
+    setSavedPlaceIds((prev) => [...prev, placeId]);
+    notify("Bookmarked to saved_places!", "success");
+  }
+
+  async function handleBookmarkTrip(tripId: string) {
+    if (!supabase || !user) {
+      notify("Sign in first to save trips to saved_trips.", "error");
+      return;
+    }
+    const { error } = await supabase
+      .from("saved_trips")
+      .insert({ user_id: user.id, itinerary_id: tripId });
+
+    if (error) {
+      notify(`saved_trips note: ${error.message}`, "error");
+      return;
+    }
+    setSavedTripIds((prev) => (prev.includes(tripId) ? prev : [...prev, tripId]));
+    notify("Bookmarked trip to saved_trips!", "success");
+  }
+
+  async function handleDeleteItinerary(tripId: string) {
+    if (!supabase || !user) return;
+    const { error } = await supabase
+      .from("itineraries")
+      .delete()
+      .eq("id", tripId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      notify(`Delete failed: ${error.message}`, "error");
+      return;
+    }
+    setItineraries((prev) => prev.filter((t) => t.id !== tripId));
+    notify("Deleted itinerary.", "info");
+  }
+
+  async function handleSavePreferences(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !user) return;
+
+    await supabase
+      .from("profiles")
+      .upsert({ id: user.id, full_name: displayName }, { onConflict: "id" });
+
+    await supabase
+      .from("notification_settings")
+      .upsert(
+        { user_id: user.id, rain_alerts: rainAlertsEnabled },
+        { onConflict: "user_id" }
+      );
+
+    notify("Updated profile & notification settings!", "success");
+    setShowPrefs(false);
+  }
+
+  async function handleAuth(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) {
+      notify("Supabase is not configured.", "error");
+      return;
+    }
+
+    if (authMode === "signup") {
+      const { error } = await supabase.auth.signUp({ email, password });
+      if (error) {
+        notify(`Sign up failed: ${error.message}`, "error");
+      } else {
+        notify("Sign up complete! Check your email if confirmation is enabled.", "success");
+      }
+      return;
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      notify(`Sign in failed: ${error.message}`, "error");
+    } else {
+      notify("Signed in successfully!", "success");
+    }
+  }
+
+  async function handleSignOut() {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setUser(null);
+    setItineraries([]);
+    notify("Signed out.", "info");
+  }
+
+  function toggleAttraction(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  const previewDays = useMemo<ItineraryDay[]>(() => {
+    return Array.from({ length: effectiveDays }, (_, dayIdx) => {
+      const dayStops: PlanStop[] = [];
+      if (selectedStops.length > 0) {
+        for (let slot = 0; slot < 3; slot++) {
+          const chosen = selectedStops[(dayIdx * 3 + slot) % selectedStops.length];
+          dayStops.push({ hour: chosen.hour, attractionId: chosen.attractionId });
+        }
+      }
+      const existingWeather = liveWeather[dayIdx];
+      return {
+        stops: dayStops,
+        weather: existingWeather ?? {
+          date: addDaysIso(startDate, dayIdx),
+          maxTemp: 32,
+          minTemp: 24,
+          condition: "Showers",
+          rainChance: 70,
+        },
+      };
+    });
+  }, [effectiveDays, selectedStops, startDate, liveWeather]);
+
+  async function handleSaveItinerary(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) {
+      notify("Supabase is not configured.", "error");
+      return;
+    }
+    if (!user) {
+      notify("Please sign in first to save an itinerary.", "error");
+      return;
+    }
+    const validDays = validateDateRange(startDate, endDate);
+    if (!validDays) {
+      notify(dateError || "Invalid start/end date selection.", "error");
+      return;
+    }
+    if (selectedIds.length === 0) {
+      notify("Select at least one Johor attraction first.", "error");
+      return;
+    }
+
+    setSavingTrip(true);
+    try {
+      const finalTitle =
+        tripTitle.trim() || `Trip: Johor · ${startDate} to ${endDate}`;
+
+      const payload = {
+        user_id: user.id,
+        title: finalTitle,
+        start_date: startDate,
+        end_date: endDate,
+        plan: { days: previewDays },
+      };
+
+      const { data, error } = await supabase
+        .from("itineraries")
+        .insert(payload)
+        .select("id, user_id, title, start_date, end_date, plan, created_at")
+        .single();
+
+      if (error) {
+        notify(`Save failed: ${error.message}`, "error");
+        return;
+      }
+
+      const created = data as ItineraryRow;
+      setItineraries((prev) => [created, ...prev]);
+      setExpandedTripId(created.id);
+      notify(`Saved "${finalTitle}" to Supabase itineraries!`, "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to save itinerary", "error");
+    } finally {
+      setSavingTrip(false);
+    }
+  }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#060913] text-slate-100 selection:bg-sky-400 selection:text-slate-950">
-      {/* Custom Keyframe Animations */}
-      <style>{`
-        @keyframes rainFall {
-          0% { transform: translateY(-100px) rotate(12deg); opacity: 0; }
-          40% { opacity: 0.45; }
-          100% { transform: translateY(100vh) rotate(12deg); opacity: 0; }
-        }
-        @keyframes floatSlow {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-6px); }
-        }
-        .rain-drop {
-          animation: rainFall 1.3s linear infinite;
-        }
-        .float-badge {
-          animation: floatSlow 3.5s ease-in-out infinite;
-        }
-      `}</style>
-
-      {/* Dynamic Weather-Synced Background Gradient */}
-      <div
-        className={`pointer-events-none fixed inset-0 bg-gradient-to-b ${weatherTheme.accent} transition-all duration-1000`}
-      />
-
-      {/* Animated Rain Overlay when Destination has Rain */}
-      {isRaining && (
-        <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
-          {[8, 18, 29, 41, 53, 64, 76, 88, 94].map((leftPos, idx) => (
-            <span
-              key={idx}
-              style={{
-                left: `${leftPos}%`,
-                animationDelay: `${idx * 0.18}s`,
-                animationDuration: `${1.1 + (idx % 3) * 0.25}s`,
-              }}
-              className="rain-drop absolute top-0 h-16 w-[1.5px] bg-gradient-to-b from-transparent via-sky-300/60 to-transparent"
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Floating Toast */}
-      {toastMsg && (
-        <div className="fixed right-6 bottom-6 z-50 flex items-center gap-2.5 rounded-2xl border border-sky-400/40 bg-slate-900/90 px-5 py-3 text-xs font-bold text-sky-200 shadow-2xl backdrop-blur-2xl">
-          <span className="h-2 w-2 animate-ping rounded-full bg-sky-400" />
-          {toastMsg}
-        </div>
-      )}
-
-      {/* Frosted Glass Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060913]/75 backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <button
-            onClick={() => setTripPlan(null)}
-            className="flex items-center gap-3 text-left"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400 via-cyan-300 to-indigo-500 text-sm font-black text-slate-950 shadow-lg shadow-sky-500/30">
-              WT
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-sm font-bold text-white">
+                WT
+              </span>
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                WeatherTrip Johor Studio
+              </h1>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
+                Date Range Ready (Max 7 Days)
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-black tracking-tight text-white">
-                  Weather<span className="text-sky-400">Trip</span>
-                </span>
-                <span className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-sky-300">
-                  LIVE SKY ENGINE
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Atmospheric Travel Cockpit · {liveTime || "Live"}
-              </p>
-            </div>
-          </button>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Start Date & End Date (<span className="font-mono">YYYY-MM-DD</span>) · Up to 7 days inclusive
+            </p>
+          </div>
 
-          <div className="flex items-center gap-3">
-            {savedTrips.length > 0 && (
-              <div className="hidden items-center gap-2 md:flex">
-                <span className="text-xs text-slate-400">Passes:</span>
-                {savedTrips.slice(0, 2).map((st) => (
-                  <button
-                    key={st.id}
-                    onClick={() => {
-                      setTripPlan(st.plan);
-                      setTravelStyle(st.style);
-                      setSelectedDayIndex("all");
-                    }}
-                    className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-sky-400/50 hover:bg-sky-400/15"
-                  >
-                    ✈️ {st.plan.city} ({st.plan.days.length}d)
-                  </button>
-                ))}
-              </div>
+          <div className="flex items-center gap-2.5 text-sm">
+            {checkingAuth ? (
+              <span className="text-slate-500">Checking session...</span>
+            ) : user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowPrefs((v) => !v)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Profile & Alerts
+                </button>
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
+                  {displayName || user.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
+                Signed out
+              </span>
             )}
-
-            <button
-              onClick={() => setCurrency((c) => (c === "MYR" ? "USD" : "MYR"))}
-              className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-white/15"
-            >
-              {currency === "MYR" ? "🇲🇾 MYR" : "🇺🇸 USD"}
-            </button>
           </div>
         </div>
       </header>
 
-      <main className="relative z-20 mx-auto max-w-7xl px-6 pt-6 pb-24">
-        {/* IMMERSIVE SCENIC HERO + FLOATING APPLE WEATHER WIDGET */}
-        <section className="relative overflow-hidden rounded-[2.25rem] border border-white/15 shadow-2xl">
-          <img
-            src={tripPlan ? getCityBackdrop(tripPlan.city) : FEATURED_CITIES[0].image}
-            alt="Destination Atmosphere"
-            className="h-[510px] w-full object-cover object-center transition-all duration-1000 sm:h-[490px]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#060913]/95 via-[#060913]/70 to-[#060913]/35" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#060913] via-transparent to-black/30" />
-
-          <div className="absolute inset-0 flex flex-col justify-between p-7 sm:p-11">
-            {/* Top Bar: Travel Vibe Pills */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-1.5 text-xs font-semibold text-sky-200 backdrop-blur-xl">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-                Open-Meteo Real-Time Satellite Telemetry
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {TRAVEL_STYLES.map((s) => (
-                  <button
-                    key={s.label}
-                    type="button"
-                    onClick={() => setTravelStyle(s.label)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold backdrop-blur-xl transition ${
-                      travelStyle === s.label
-                        ? "bg-sky-400 text-slate-950 shadow-lg shadow-sky-400/30"
-                        : "border border-white/15 bg-black/40 text-slate-200 hover:bg-white/15"
-                    }`}
-                  >
-                    {s.icon} {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Middle Split: Headline + Floating Apple-Style Weather Card */}
-            <div className="grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
-              <div className="lg:col-span-8">
-                <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
-                  {tripPlan ? (
-                    <>
-                      {tripPlan.city},{" "}
-                      <span className="bg-gradient-to-r from-sky-300 to-cyan-200 bg-clip-text text-transparent">
-                        {tripPlan.country}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Travel synced to the{" "}
-                      <span className="bg-gradient-to-r from-sky-300 via-cyan-200 to-indigo-300 bg-clip-text text-transparent">
-                        living sky.
-                      </span>
-                    </>
-                  )}
-                </h1>
-                <p className="mt-2.5 max-w-xl text-sm text-slate-300 sm:text-base">
-                  {tripPlan
-                    ? `${tripPlan.days.length}-day adaptive route · ${avgSuitability}% atmospheric comfort · Auto-balanced indoor & outdoor stops.`
-                    : "Enter any city on Earth to unlock a weather-reactive itinerary, live boarding pass, and smart packing cockpit."}
-                </p>
-              </div>
-
-              {/* Floating Frosted Apple Weather Widget */}
-              {tripPlan && primaryDay && (
-                <div className="float-badge hidden rounded-3xl border border-white/20 bg-white/10 p-5 backdrop-blur-2xl lg:col-span-4 lg:block">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-widest text-sky-300">
-                        Day 1 Forecast
-                      </p>
-                      <p className="mt-0.5 text-3xl font-black text-white">
-                        {primaryDay.maxTemp}°C
-                      </p>
-                      <p className="text-xs text-slate-200">
-                        {primaryDay.condition} · Low {primaryDay.minTemp}°C
-                      </p>
-                    </div>
-                    <div className="text-5xl">{weatherTheme.emoji}</div>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-white/15 pt-2.5 text-xs text-slate-200">
-                    <span>☔ Rain: {primaryDay.rainChance}%</span>
-                    <span className="font-bold text-emerald-300">
-                      {primaryDay.suitabilityScore}% Fit
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Bottom Glass Search Bar */}
-            <form
-              onSubmit={handleSearch}
-              className="grid grid-cols-1 gap-2.5 rounded-2xl border border-white/20 bg-slate-950/80 p-2.5 backdrop-blur-2xl sm:grid-cols-12"
+      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+        {toast && (
+          <div
+            role="alert"
+            className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
+              toast.tone === "error"
+                ? "border-red-300 bg-red-50 text-red-800"
+                : toast.tone === "success"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-sky-300 bg-sky-50 text-sky-800"
+            }`}
+          >
+            <span>{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="ml-4 text-xs font-semibold underline"
             >
-              <div className="px-3 py-1 sm:col-span-6">
-                <label className="block text-[10px] font-bold uppercase tracking-widest text-sky-400">
-                  Destination City
-                </label>
-                <input
-                  type="text"
-                  placeholder="Where are you flying? (e.g., Tokyo, Penang, London)"
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  className="w-full bg-transparent text-sm font-semibold text-white placeholder-slate-500 outline-none"
-                  required
-                />
-              </div>
-
-              <div className="border-t border-white/10 px-3 py-1 sm:col-span-3 sm:border-t-0 sm:border-l">
-                <label className="block text-[10px] font-bold uppercase tracking-widest text-sky-400">
-                  Trip Length
-                </label>
-                <select
-                  value={daysCount}
-                  onChange={(e) => setDaysCount(Number(e.target.value))}
-                  className="w-full bg-transparent text-sm font-semibold text-white outline-none"
-                >
-                  <option value={1} className="bg-slate-900">1 Day Quick Escape</option>
-                  <option value={3} className="bg-slate-900">3 Days City Break</option>
-                  <option value={5} className="bg-slate-900">5 Days Adventure</option>
-                  <option value={7} className="bg-slate-900">7 Days Grand Tour</option>
-                </select>
-              </div>
-
-              <div className="sm:col-span-3">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="h-full w-full rounded-xl bg-gradient-to-r from-sky-400 via-cyan-300 to-indigo-400 px-6 py-3 text-sm font-black text-slate-950 shadow-lg shadow-sky-500/25 transition hover:brightness-110 disabled:opacity-50"
-                >
-                  {loading ? "Syncing Sky..." : "Generate Trip ✈️"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </section>
-
-        {error && (
-          <div className="mt-6 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-center text-sm font-semibold text-rose-300">
-            {error}
+              Dismiss
+            </button>
           </div>
         )}
 
-        {/* DISCOVERY CARDS (Before Search) */}
-        {!tripPlan && (
-          <section className="mt-12">
-            <div className="flex items-end justify-between">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-                  Instant Launchpad
-                </span>
-                <h2 className="mt-1 text-2xl font-black text-white">
-                  Tap a destination to preview its live sky & itinerary
-                </h2>
-              </div>
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
-              {FEATURED_CITIES.map((city) => (
-                <button
-                  key={city.name}
-                  type="button"
-                  onClick={() => {
-                    setDestination(city.name);
-                    fetchTrip(city.name);
-                  }}
-                  className="group relative h-80 overflow-hidden rounded-3xl border border-white/15 text-left shadow-xl transition duration-300 hover:-translate-y-2 hover:border-sky-400/60"
-                >
-                  <img
-                    src={city.image}
-                    alt={city.name}
-                    className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#060913] via-[#060913]/30 to-transparent" />
-                  <span className="absolute top-4 left-4 rounded-full border border-white/20 bg-black/50 px-3 py-1 text-[11px] font-black tracking-wider text-sky-300 backdrop-blur-md">
-                    {city.code}
-                  </span>
-                  <div className="absolute right-4 bottom-5 left-4">
-                    <p className="text-xs font-semibold text-sky-300">{city.country}</p>
-                    <h3 className="text-2xl font-black text-white">{city.name}</h3>
-                    <p className="mt-1 text-xs text-slate-300">{city.vibe}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
+        {user && showPrefs && (
+          <section className="rounded-2xl border border-sky-200 bg-sky-50/50 p-5 shadow-sm">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Profile & Notification Settings
+            </h2>
+            <form onSubmit={handleSavePreferences} className="mt-3 flex flex-wrap items-center gap-4 text-xs">
+              <input
+                type="text"
+                placeholder="Display name"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900"
+              />
+              <label className="flex items-center gap-2 font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={rainAlertsEnabled}
+                  onChange={(e) => setRainAlertsEnabled(e.target.checked)}
+                />
+                Rain & weather alert notifications
+              </label>
+              <button
+                type="submit"
+                className="rounded-xl bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-700"
+              >
+                Save Settings
+              </button>
+            </form>
           </section>
         )}
 
-        {/* MAIN TRIP COCKPIT (After Search) */}
-        {tripPlan && (
-          <div className="mt-9 space-y-8">
-            {/* 4 Glass Telemetry Widgets */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-xl">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Atmospheric Fit
-                </span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-3xl font-black text-emerald-400">
-                    {avgSuitability}%
-                  </span>
-                  <span className="text-xs text-emerald-300">Comfort Score</span>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  Across {tripPlan.days.length} forecast days
-                </p>
-              </div>
+        {!user && !checkingAuth && (
+          <section className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-slate-900">
+              {authMode === "signin" ? "Sign In to Sync Trips" : "Create Account"}
+            </h2>
+            <form onSubmit={handleAuth} className="mt-4 space-y-3 text-sm">
+              <input
+                type="email"
+                required
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+              <input
+                type="password"
+                required
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-sky-600 py-2 font-semibold text-white hover:bg-sky-700"
+              >
+                {authMode === "signin" ? "Sign In" : "Sign Up"}
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={() => setAuthMode(authMode === "signin" ? "signup" : "signin")}
+              className="mt-3 text-xs text-sky-700 underline"
+            >
+              {authMode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+            </button>
+          </section>
+        )}
 
-              <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-xl">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Estimated Budget
-                </span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-3xl font-black text-sky-400">
-                    {currency === "MYR" ? "RM" : "$"}
-                    {estimatedBudget}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  {travelStyle} mode · {totalActivities} stops
-                </p>
-              </div>
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900">
+              Trip Dates & Itinerary Builder
+            </h2>
+            <span className="text-xs text-slate-500">
+              Selected duration: <strong>{effectiveDays}</strong> day(s) · Source: {weatherSourceLabel}
+            </span>
+          </div>
 
-              <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-xl">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Multi-Day Temp Curve
-                </span>
-                <svg viewBox="0 0 140 36" className="mt-2 h-9 w-full overflow-visible">
-                  <polyline
-                    fill="none"
-                    stroke="#38bdf8"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={tripPlan.days
-                      .map((d, i) => {
-                        const x =
-                          tripPlan.days.length === 1
-                            ? 70
-                            : (i / (tripPlan.days.length - 1)) * 130 + 5;
-                        const y = 32 - Math.min(Math.max((d.maxTemp - 10) * 1.1, 4), 28);
-                        return `${x},${y}`;
-                      })
-                      .join(" ")}
-                  />
-                </svg>
-                <p className="mt-1 text-xs text-slate-400">
-                  Peak {Math.max(...tripPlan.days.map((d) => d.maxTemp))}°C
-                </p>
+          <form onSubmit={handleSaveItinerary} className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Trip Title</label>
+              <input
+                type="text"
+                value={tripTitle}
+                onChange={(e) => setTripTitle(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">End Date</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            {dateError && (
+              <div className="sm:col-span-4 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {dateError}
               </div>
+            )}
+
+            <div className="sm:col-span-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleFetchForecast}
+                disabled={fetchingWeather || Boolean(dateError)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+              >
+                {fetchingWeather ? "Fetching Forecast..." : "Fetch Weather Forecast"}
+              </button>
 
               <button
-                onClick={handleAutoOptimizeRain}
-                className="flex flex-col justify-between rounded-3xl border border-amber-400/30 bg-gradient-to-br from-amber-500/20 to-orange-500/10 p-5 text-left transition hover:border-amber-400/60"
+                type="button"
+                onClick={handleExplainPlan}
+                disabled={explainingPlan}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
               >
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                  One-Click Weather Shield
-                </span>
-                <span className="mt-1.5 text-base font-black text-white">
-                  ☔ Auto-Adapt Rainy Days
-                </span>
-                <span className="mt-1 text-xs text-amber-200/80">
-                  Switch wet outdoor plans indoors
-                </span>
+                {explainingPlan ? "Explaining..." : "Explain Weather Plan"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleWeatherShield}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                Weather Shield
+              </button>
+
+              <button
+                type="submit"
+                disabled={savingTrip || Boolean(dateError)}
+                className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+              >
+                {savingTrip ? "Saving..." : "Save Itinerary"}
               </button>
             </div>
+          </form>
 
-            {/* Cockpit Navigation Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => setActiveTab("itinerary")}
-                  className={`rounded-full px-5 py-2.5 text-xs font-extrabold transition ${
-                    activeTab === "itinerary"
-                      ? "bg-sky-400 text-slate-950 shadow-lg shadow-sky-400/25"
-                      : "bg-white/5 text-slate-300 hover:bg-white/10"
-                  }`}
-                >
-                  🗓️ Smart Timeline
-                </button>
-                <button
-                  onClick={() => setActiveTab("boarding")}
-                  className={`rounded-full px-5 py-2.5 text-xs font-extrabold transition ${
-                    activeTab === "boarding"
-                      ? "bg-sky-400 text-slate-950 shadow-lg shadow-sky-400/25"
-                      : "bg-white/5 text-slate-300 hover:bg-white/10"
-                  }`}
-                >
-                  🎫 Digital Boarding Pass
-                </button>
-                <button
-                  onClick={() => setActiveTab("map")}
-                  className={`rounded-full px-5 py-2.5 text-xs font-extrabold transition ${
-                    activeTab === "map"
-                      ? "bg-sky-400 text-slate-950 shadow-lg shadow-sky-400/25"
-                      : "bg-white/5 text-slate-300 hover:bg-white/10"
-                  }`}
-                >
-                  🗺️ Live City Map
-                </button>
-                <button
-                  onClick={() => setActiveTab("compare")}
-                  className={`rounded-full px-5 py-2.5 text-xs font-extrabold transition ${
-                    activeTab === "compare"
-                      ? "bg-sky-400 text-slate-950 shadow-lg shadow-sky-400/25"
-                      : "bg-white/5 text-slate-300 hover:bg-white/10"
-                  }`}
-                >
-                  ⚔️ City Showdown
-                </button>
-              </div>
+          {shieldNote && (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{shieldNote}</p>
+          )}
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleSaveTrip}
-                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/15"
-                >
-                  ★ Save Pass
-                </button>
-                <button
-                  onClick={() => window.print()}
-                  className="rounded-full bg-white px-4 py-2 text-xs font-black text-slate-950 hover:bg-slate-200"
-                >
-                  Export PDF
-                </button>
-              </div>
+          {aiExplanation && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+              {aiExplanation}
             </div>
+          )}
 
-            {/* TAB 1: SMART TIMELINE + PACKING */}
-            {activeTab === "itinerary" && (
-              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-                <div className="space-y-6 lg:col-span-8">
-                  {/* Day Selector Pills */}
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => setSelectedDayIndex("all")}
-                      className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                        selectedDayIndex === "all"
-                          ? "bg-white text-slate-950"
-                          : "border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
-                      }`}
-                    >
-                      All {tripPlan.days.length} Days
-                    </button>
-                    {tripPlan.days.map((day, idx) => (
-                      <button
-                        key={day.date}
-                        onClick={() => setSelectedDayIndex(idx)}
-                        className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                          selectedDayIndex === idx
-                            ? "bg-white text-slate-950"
-                            : "border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
-                        }`}
-                      >
-                        Day {idx + 1} · {day.maxTemp}°C
-                      </button>
-                    ))}
-                  </div>
+          <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
+            <span>Comfort Score: <strong>{comfortScore}%</strong></span>
+            <span>Selected Stops: <strong>{selectedStops.length}</strong></span>
+            <span>
+              Est. Entrance Fees: <strong>{formattedBudget}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrency(currency === "MYR" ? "USD" : "MYR")}
+              className="rounded border border-slate-300 px-2 py-0.5 text-xs"
+            >
+              Switch {currency === "MYR" ? "USD" : "MYR"}
+            </button>
+          </div>
 
-                  {/* Day Cards */}
-                  {visibleDays.map(({ day, idx }) => {
-                    const badge = getWeatherBadge(day.condition, day.rainChance);
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {previewDays.map((day, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div className="font-semibold text-slate-900">
+                  Day {idx + 1} · {day.weather?.date}
+                </div>
+                <div className="mt-0.5 text-slate-600">
+                  {day.weather?.condition} · {day.weather?.minTemp}–{day.weather?.maxTemp}°C · Rain {day.weather?.rainChance}%
+                </div>
+                <ul className="mt-2 space-y-1">
+                  {day.stops.map((st, sIdx) => {
+                    const place = attractionById.get(st.attractionId);
                     return (
-                      <div
-                        key={day.date}
-                        className="rounded-3xl border border-white/15 bg-white/[0.04] p-7 backdrop-blur-2xl"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
-                          <div className="flex items-center gap-3.5">
-                            <span className="text-4xl">{badge.emoji}</span>
-                            <div>
-                              <span className="text-xs font-extrabold uppercase tracking-widest text-sky-400">
-                                Day {idx + 1} · {day.date}
-                              </span>
-                              <h3 className="mt-0.5 text-xl font-black text-white">
-                                {day.condition} ({day.minTemp}°C – {day.maxTemp}°C)
-                              </h3>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2.5">
-                            <span className="rounded-full border border-sky-400/30 bg-sky-400/10 px-3 py-1 text-xs font-bold text-sky-300">
-                              ☔ {day.rainChance}%
-                            </span>
-                            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">
-                              {day.suitabilityScore}% Match
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Visual Timeline Nodes */}
-                        <div className="relative mt-6 space-y-4 pl-6 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-[2px] before:bg-gradient-to-b before:from-sky-400 before:via-indigo-400 before:to-transparent">
-                          {day.activities.map((act, i) => (
-                            <div
-                              key={i}
-                              className="relative flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/75 p-4 transition hover:border-sky-400/50 sm:flex-row sm:items-center"
-                            >
-                              {/* Timeline Dot */}
-                              <span className="absolute top-6 -left-[21px] h-3 w-3 rounded-full border-2 border-slate-950 bg-sky-400 shadow-sm shadow-sky-400" />
-
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-slate-200">
-                                    {act.time}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleActivityType(idx, i)}
-                                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
-                                      act.type === "Outdoor"
-                                        ? "bg-amber-400/20 text-amber-300 hover:bg-amber-400/30"
-                                        : "bg-indigo-400/20 text-indigo-300 hover:bg-indigo-400/30"
-                                    }`}
-                                  >
-                                    {act.type} ⇄
-                                  </button>
-                                </div>
-                                <p className="text-base font-bold text-white">
-                                  {act.title}
-                                </p>
-                                <p className="text-xs text-slate-400">{act.tip}</p>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteActivity(idx, i)}
-                                className="self-end rounded-full px-3 py-1 text-xs font-semibold text-slate-500 transition hover:bg-rose-500/20 hover:text-rose-300 sm:self-center"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-
-                        {/* Add Activity Form */}
-                        {addingDayIdx === idx ? (
-                          <form
-                            onSubmit={(e) => handleAddActivity(idx, e)}
-                            className="mt-5 space-y-3 rounded-2xl border border-sky-400/30 bg-sky-950/30 p-4"
-                          >
-                            <div className="text-xs font-bold text-sky-300">
-                              Add Custom Stop to Day {idx + 1}
-                            </div>
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                              <select
-                                value={newActTime}
-                                onChange={(e) => setNewActTime(e.target.value)}
-                                className="rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                              >
-                                <option value="Morning">Morning</option>
-                                <option value="Afternoon">Afternoon</option>
-                                <option value="Evening">Evening</option>
-                              </select>
-                              <select
-                                value={newActType}
-                                onChange={(e) =>
-                                  setNewActType(e.target.value as "Outdoor" | "Indoor")
-                                }
-                                className="rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                              >
-                                <option value="Outdoor">Outdoor</option>
-                                <option value="Indoor">Indoor</option>
-                              </select>
-                              <input
-                                type="text"
-                                placeholder="Place or activity..."
-                                value={newActTitle}
-                                onChange={(e) => setNewActTitle(e.target.value)}
-                                className="rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                                required
-                              />
-                            </div>
-                            <input
-                              type="text"
-                              placeholder="Optional weather tip or note..."
-                              value={newActTip}
-                              onChange={(e) => setNewActTip(e.target.value)}
-                              className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                            />
-                            <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setAddingDayIdx(null)}
-                                className="rounded-full px-4 py-1.5 text-xs font-semibold text-slate-400"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="submit"
-                                className="rounded-full bg-sky-400 px-5 py-1.5 text-xs font-black text-slate-950"
-                              >
-                                Save Stop
-                              </button>
-                            </div>
-                          </form>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setAddingDayIdx(idx)}
-                            className="mt-5 w-full rounded-2xl border border-dashed border-white/20 py-3 text-xs font-bold text-slate-300 transition hover:border-sky-400/60 hover:text-sky-300"
-                          >
-                            + Add Custom Experience
-                          </button>
-                        )}
-                      </div>
+                      <li key={sIdx} className="text-slate-700">
+                        {formatHour(st.hour)} — {place?.name ?? st.attractionId}
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
 
-                {/* Right Sidebar: Smart Packing Checklist */}
-                <aside className="lg:col-span-4">
-                  <div className="sticky top-24 rounded-3xl border border-white/15 bg-white/[0.04] p-6 backdrop-blur-2xl">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-black text-white">
-                        Smart Packing Gear
-                      </h3>
-                      <span className="rounded-full bg-sky-400/20 px-3 py-0.5 text-xs font-bold text-sky-300">
-                        {packedCount}/{allPackingItems.length}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-slate-900">
+              Johor Attractions ({filteredAttractions.length})
+            </h2>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search places..."
+                className="rounded-xl border border-slate-300 px-3 py-1.5"
+              />
+              <button
+                type="button"
+                onClick={() => loadAttractions(searchQuery)}
+                className="rounded-xl bg-slate-800 px-3 py-1.5 font-medium text-white"
+              >
+                Search
+              </button>
+              {(["all", "indoor", "outdoor", "mixed"] as const).map((env) => (
+                <button
+                  key={env}
+                  type="button"
+                  onClick={() => setEnvFilter(env)}
+                  className={`rounded-xl px-2.5 py-1.5 font-medium ${
+                    envFilter === env
+                      ? "bg-sky-600 text-white"
+                      : "border border-slate-300 text-slate-700"
+                  }`}
+                >
+                  {env}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loadingPlaces ? (
+            <p className="text-xs text-slate-500">Loading attractions...</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredAttractions.map((place) => {
+                const isSelected = selectedIds.includes(place.id);
+                const isSaved = savedPlaceIds.includes(place.id);
+                return (
+                  <div
+                    key={place.id}
+                    onClick={() => toggleAttraction(place.id)}
+                    className={`cursor-pointer rounded-xl border p-3 text-xs transition ${
+                      isSelected
+                        ? "border-sky-500 bg-sky-50/60"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-slate-900">{place.name}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleSavePlace(e, place.id)}
+                        className="rounded border border-slate-300 px-2 py-0.5 text-[11px]"
+                      >
+                        {isSaved ? "Saved" : "Save"}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-slate-500">{place.address || place.environment || "Johor"}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">
+              Packing Checklist ({packedCount}/{allPackingItems.length})
+            </h2>
+            <form onSubmit={handleAddCustomPacking} className="flex gap-2 text-xs">
+              <input
+                type="text"
+                value={draftItem}
+                onChange={(e) => setDraftItem(e.target.value)}
+                placeholder="Add item..."
+                className="rounded-xl border border-slate-300 px-3 py-1.5"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-slate-800 px-3 py-1.5 font-medium text-white"
+              >
+                Add
+              </button>
+            </form>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {allPackingItems.map((item) => (
+              <label
+                key={item}
+                className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(packing.checked[item])}
+                  onChange={() => togglePackItem(item)}
+                />
+                <span className={packing.checked[item] ? "line-through text-slate-400" : ""}>
+                  {item}
+                </span>
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">
+            Saved Itineraries ({itineraries.length})
+          </h2>
+          {loadingTrips ? (
+            <p className="text-xs text-slate-500">Loading itineraries...</p>
+          ) : itineraries.length === 0 ? (
+            <p className="text-xs text-slate-500">No saved trips yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {itineraries.map((trip) => {
+                const isBookmarked = savedTripIds.includes(trip.id);
+                return (
+                  <div
+                    key={trip.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
+                  >
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedTripId(expandedTripId === trip.id ? null : trip.id)
+                        }
+                        className="font-semibold text-slate-900 underline"
+                      >
+                        {trip.title}
+                      </button>
+                      <span className="ml-2 text-slate-500">
+                        {trip.start_date || "?"} to {trip.end_date || "?"}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Auto-curated for {tripPlan.city}'s live forecast.
-                    </p>
-
-                    <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all"
-                        style={{ width: `${packingProgress}%` }}
-                      />
-                    </div>
-
-                    <div className="mt-5 max-h-80 space-y-2 overflow-y-auto pr-1">
-                      {allPackingItems.map((item) => {
-                        const isChecked = !!checkedPacking[item];
-                        return (
-                          <label
-                            key={item}
-                            className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3 text-xs font-semibold transition ${
-                              isChecked
-                                ? "border-emerald-500/30 bg-emerald-500/10 text-slate-500 line-through"
-                                : "border-white/10 bg-slate-900/70 text-slate-200 hover:border-sky-400/40"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() =>
-                                setCheckedPacking((prev) => ({
-                                  ...prev,
-                                  [item]: !prev[item],
-                                }))
-                              }
-                              className="h-4 w-4 rounded accent-sky-400"
-                            />
-                            <span>{item}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const trimmed = newPackingInput.trim();
-                        if (!trimmed || allPackingItems.includes(trimmed)) return;
-                        setCustomPackingItems((prev) => [...prev, trimmed]);
-                        setNewPackingInput("");
-                      }}
-                      className="mt-4 flex gap-2"
-                    >
-                      <input
-                        type="text"
-                        placeholder="Add item (e.g., Power bank)"
-                        value={newPackingInput}
-                        onChange={(e) => setNewPackingInput(e.target.value)}
-                        className="flex-1 rounded-full border border-white/15 bg-slate-900 px-4 py-2 text-xs text-white outline-none focus:border-sky-400"
-                      />
+                    <div className="flex gap-2">
                       <button
-                        type="submit"
-                        className="rounded-full bg-sky-400 px-4 py-2 text-xs font-black text-slate-950"
+                        type="button"
+                        onClick={() => handleBookmarkTrip(trip.id)}
+                        className="rounded border border-slate-300 px-2.5 py-1"
                       >
-                        +
+                        {isBookmarked ? "Bookmarked" : "Bookmark"}
                       </button>
-                    </form>
-                  </div>
-                </aside>
-              </div>
-            )}
-
-            {/* TAB 2: DIGITAL BOARDING PASS */}
-            {activeTab === "boarding" && (
-              <div className="mx-auto max-w-3xl">
-                <div className="overflow-hidden rounded-[2rem] border border-white/20 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 shadow-2xl">
-                  <div className="flex items-center justify-between bg-gradient-to-r from-sky-400 to-indigo-500 px-8 py-4 text-slate-950">
-                    <span className="text-xs font-black uppercase tracking-widest">
-                      WEATHERTRIP FIRST CLASS PASS
-                    </span>
-                    <span className="text-xs font-black">
-                      {travelStyle.toUpperCase()} EDITION
-                    </span>
-                  </div>
-
-                  <div className="p-8">
-                    <div className="flex flex-wrap items-center justify-between gap-6 border-b border-dashed border-white/20 pb-7">
-                      <div>
-                        <p className="text-xs font-bold text-slate-400">ORIGIN</p>
-                        <p className="text-4xl font-black text-white">KUL</p>
-                        <p className="text-xs text-slate-400">Malaysia</p>
-                      </div>
-
-                      <div className="flex flex-col items-center">
-                        <span className="text-2xl">✈️</span>
-                        <span className="mt-1 rounded-full bg-white/10 px-3 py-0.5 text-[11px] font-bold text-sky-300">
-                          {tripPlan.days.length} DAYS · {avgSuitability}% SKY FIT
-                        </span>
-                      </div>
-
-                      <div className="text-right">
-                        <p className="text-xs font-bold text-slate-400">DESTINATION</p>
-                        <p className="text-4xl font-black text-sky-400">{cityCode}</p>
-                        <p className="text-xs text-slate-300">
-                          {tripPlan.city}, {tripPlan.country}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-7 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase text-slate-400">
-                          Start Date
-                        </p>
-                        <p className="mt-1 text-sm font-bold text-white">
-                          {tripPlan.days[0]?.date}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase text-slate-400">
-                          Est. Budget
-                        </p>
-                        <p className="mt-1 text-sm font-bold text-emerald-400">
-                          {currency === "MYR" ? "RM" : "$"}
-                          {estimatedBudget}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase text-slate-400">
-                          Activities
-                        </p>
-                        <p className="mt-1 text-sm font-bold text-white">
-                          {totalActivities} Curated Stops
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase text-slate-400">
-                          Packing Status
-                        </p>
-                        <p className="mt-1 text-sm font-bold text-sky-300">
-                          {packingProgress}% Ready
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/5 p-4">
-                      <div className="font-mono text-xs tracking-[0.25em] text-slate-400">
-                        |||| ||| || |||| ||| || ||||
-                      </div>
                       <button
-                        onClick={() => window.print()}
-                        className="rounded-full bg-sky-400 px-5 py-2 text-xs font-black text-slate-950"
+                        type="button"
+                        onClick={() => handleDeleteItinerary(trip.id)}
+                        className="rounded border border-red-300 px-2.5 py-1 text-red-700"
                       >
-                        Print Boarding Pass
+                        Delete
                       </button>
                     </div>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 3: LIVE CITY MAP */}
-            {activeTab === "map" && (
-              <div className="rounded-3xl border border-white/15 bg-white/[0.04] p-6 backdrop-blur-2xl">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xl font-black text-white">
-                      {tripPlan.city} Interactive Map
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      Explore neighborhoods and transit corridors.
-                    </p>
-                  </div>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      `${tripPlan.city} ${tripPlan.country}`
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-full bg-sky-400 px-5 py-2 text-xs font-black text-slate-950"
-                  >
-                    Open Google Maps ↗
-                  </a>
-                </div>
-                <div className="h-[430px] w-full overflow-hidden rounded-2xl border border-white/15">
-                  <iframe
-                    title="Destination Map"
-                    className="h-full w-full border-0 invert-[90%] hue-rotate-180"
-                    loading="lazy"
-                    src={`https://maps.google.com/maps?q=${encodeURIComponent(
-                      `${tripPlan.city}, ${tripPlan.country}`
-                    )}&t=&z=12&ie=UTF8&iwloc=&output=embed`}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* TAB 4: CITY SHOWDOWN */}
-            {activeTab === "compare" && (
-              <div className="rounded-3xl border border-white/15 bg-white/[0.04] p-6 backdrop-blur-2xl sm:p-8">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <h3 className="text-xl font-black text-white">
-                      Destination Weather Showdown
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      Compare {tripPlan.city} head-to-head with another city.
-                    </p>
-                  </div>
-
-                  <form onSubmit={handleRunCompare} className="flex gap-2">
-                    <input
-                      type="text"
-                      value={compareCity}
-                      onChange={(e) => setCompareCity(e.target.value)}
-                      placeholder="Rival city (e.g., Seoul)"
-                      className="rounded-full border border-white/15 bg-slate-900 px-4 py-2 text-xs text-white outline-none focus:border-sky-400"
-                    />
-                    <button
-                      type="submit"
-                      disabled={comparing}
-                      className="rounded-full bg-sky-400 px-5 py-2 text-xs font-black text-slate-950"
-                    >
-                      {comparing ? "Loading..." : "Compare"}
-                    </button>
-                  </form>
-                </div>
-
-                <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-                  {[tripPlan, comparePlan].map((plan, idx) =>
-                    plan ? (
-                      <div
-                        key={idx}
-                        className="overflow-hidden rounded-3xl border border-white/15 bg-slate-900/80"
-                      >
-                        <img
-                          src={getCityBackdrop(plan.city)}
-                          alt={plan.city}
-                          className="h-36 w-full object-cover"
-                        />
-                        <div className="p-5">
-                          <div className="flex items-center justify-between">
-                            <h4 className="text-lg font-black text-white">
-                              {plan.city}, {plan.country}
-                            </h4>
-                            <span className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">
-                              {Math.round(
-                                plan.days.reduce((s, d) => s + d.suitabilityScore, 0) /
-                                  plan.days.length
-                              )}
-                              % Match
-                            </span>
-                          </div>
-                          <div className="mt-4 space-y-2">
-                            {plan.days.map((d, i) => (
-                              <div
-                                key={d.date}
-                                className="flex items-center justify-between rounded-xl bg-white/5 px-3.5 py-2 text-xs"
-                              >
-                                <span className="font-bold text-slate-300">
-                                  Day {i + 1} · {d.condition}
-                                </span>
-                                <span className="font-semibold text-sky-300">
-                                  {d.minTemp}°–{d.maxTemp}°C · ☔ {d.rainChance}%
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-center rounded-3xl border border-dashed border-white/15 p-10 text-xs text-slate-400"
-                      >
-                        Enter a second city above and click “Compare”.
-                      </div>
-                    )
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );
