@@ -21,6 +21,7 @@ export const supabase = createWeatherTripClient(
 
 export { createWeatherTripClient } from "./client";
 export { getAttractions } from "./attractions";
+export { getAccommodations } from "./accommodations";
 
 export {
   getCachedForecast,

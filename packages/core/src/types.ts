@@ -121,3 +121,30 @@ export interface Itinerary {
 }
 
 
+
+
+// Accommodation types from HOTOSM / OpenStreetMap
+export type AccommodationType =
+  | "hotel"
+  | "guest_house"
+  | "chalet"
+  | "apartment"
+  | "motel";
+
+export interface Accommodation {
+  id: string;
+  osmId: string;
+  name: string;
+  nameEn: string | null;
+  accommodationType: AccommodationType;
+  latitude: number;
+  longitude: number;
+  openingHours: string | null;
+  rooms: string | null;
+  beds: string | null;
+  addressStreet: string | null;
+  addressCity: string | null;
+  district: string | null;
+  state: string | null;
+  source: string | null;
+}
