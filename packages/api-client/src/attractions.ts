@@ -65,6 +65,7 @@ export async function getAttractions(
       name: row.name,
       description: row.description,
       stateOrTerritory: row.state_or_territory,
+      district: row.district,
       address: row.address,
       latitude: Number(row.latitude),
       longitude: Number(row.longitude),

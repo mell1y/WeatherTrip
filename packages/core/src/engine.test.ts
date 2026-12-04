@@ -21,6 +21,7 @@ function createAttraction(
     name: "Test Attraction",
     description: "Sample attraction for testing",
     stateOrTerritory: "Johor",
+    district: null,
     address: "Johor, Malaysia",
     latitude: 1.5,
     longitude: 103.7,

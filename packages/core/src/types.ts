@@ -67,6 +67,7 @@ export interface Attraction {
   description: string;
 
   stateOrTerritory: string;
+  district: string | null;
   address: string;
   latitude: number;
   longitude: number;
@@ -135,15 +136,12 @@ export interface Accommodation {
   id: string;
   osmId: string;
   name: string;
-  nameEn: string | null;
   accommodationType: AccommodationType;
   latitude: number;
   longitude: number;
-  openingHours: string | null;
-  rooms: string | null;
-  beds: string | null;
-  addressStreet: string | null;
-  addressCity: string | null;
+  address: string | null;
+  checkInTime: string | null;
+  checkOutTime: string | null;
   district: string | null;
   state: string | null;
   source: string | null;
