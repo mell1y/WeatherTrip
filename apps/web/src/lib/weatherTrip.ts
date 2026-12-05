@@ -38,9 +38,10 @@ export interface TripPlan {
   country: string;
   days: DayPlan[];
   stays: StayRecommendation[];
+  unmetCategories: PlannerPreferences["interests"];
 }
 
-function getTripDates(startDate: string, endDate: string): string[] {
+export function getTripDates(startDate: string, endDate: string): string[] {
   const parseDate = (value: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
 
@@ -123,6 +124,85 @@ function findNearestAccommodation(
   });
 }
 
+
+export function recommendAccommodationsForDays(
+  dailyLocations: {
+    date: string;
+    latitude: number;
+    longitude: number;
+  }[],
+  accommodations: Accommodation[]
+): StayRecommendation[] {
+  const stays: StayRecommendation[] = [];
+
+  if (dailyLocations.length <= 1 || accommodations.length === 0) {
+    return stays;
+  }
+
+  let currentAccommodation: Accommodation | null = null;
+  let currentStay: StayRecommendation | null = null;
+
+  for (let index = 0; index < dailyLocations.length; index++) {
+    const day = dailyLocations[index];
+
+    if (!currentAccommodation) {
+      currentAccommodation = findNearestAccommodation(
+        accommodations,
+        day.latitude,
+        day.longitude
+      );
+
+      if (currentAccommodation) {
+        currentStay = {
+          startDate: day.date,
+          endDate: dailyLocations[dailyLocations.length - 1].date,
+          accommodation: currentAccommodation,
+        };
+
+        stays.push(currentStay);
+      }
+
+      continue;
+    }
+
+    const distance = calculateDistanceKm(
+      currentAccommodation.latitude,
+      currentAccommodation.longitude,
+      day.latitude,
+      day.longitude
+    );
+
+    if (distance >= 40) {
+      const nextAccommodation = findNearestAccommodation(
+        accommodations,
+        day.latitude,
+        day.longitude
+      );
+
+      if (
+        nextAccommodation &&
+        nextAccommodation.id !== currentAccommodation.id
+      ) {
+        if (currentStay) {
+          currentStay.endDate = dailyLocations[index - 1].date;
+        }
+
+        currentAccommodation = nextAccommodation;
+
+        currentStay = {
+          startDate: day.date,
+          endDate: dailyLocations[dailyLocations.length - 1].date,
+          accommodation: currentAccommodation,
+        };
+
+        stays.push(currentStay);
+      }
+    }
+  }
+
+  return stays;
+}
+
 export async function generateWeatherTrip(
   cityQuery: string,
   startDate: string,
@@ -142,7 +222,11 @@ const geoRes = await fetch(
   const geoData = await geoRes.json();
 
   const location = geoData.results?.find(
-    (result: { admin1?: string; country_code?: string }) =>
+    (result: {
+      admin1?: string;
+      admin2?: string;
+      country_code?: string;
+    }) =>
       result.admin1?.toLowerCase() === "johor" &&
       result.country_code?.toUpperCase() === "MY"
   );
@@ -157,18 +241,33 @@ const geoRes = await fetch(
   const allAttractions = await getAttractions(supabase);
   const allAccommodations = await getAccommodations(supabase);
 
-  const johorAccommodations = allAccommodations.filter(
+  const destinationDistrict = location.admin2
+    ?.replace(/^daerah\s+/i, "")
+    .trim()
+    .toLowerCase();
+
+  if (!destinationDistrict) {
+    throw new Error(
+      "Could not identify the destination district. Please try another destination."
+    );
+  }
+
+  const districtAccommodations = allAccommodations.filter(
     (accommodation) =>
-      accommodation.state?.toLowerCase() === "johor"
+      accommodation.state?.toLowerCase() === "johor" &&
+      accommodation.district?.trim().toLowerCase() === destinationDistrict
   );
 
-  const johorAttractions = allAttractions.filter(
+  const districtAttractions = allAttractions.filter(
     (attraction) =>
-      attraction.stateOrTerritory.toLowerCase() === "johor"
+      attraction.stateOrTerritory.toLowerCase() === "johor" &&
+      attraction.district?.trim().toLowerCase() === destinationDistrict
   );
 
-  if (johorAttractions.length === 0) {
-    throw new Error("No Johor attractions were found in the database.");
+  if (districtAttractions.length === 0) {
+    throw new Error(
+      `No attractions were found for ${location.name}'s district (${destinationDistrict}).`
+    );
   }
 
   // 3. Retrieve weather using live, cached, and sample fallback.
@@ -181,12 +280,16 @@ const hourlyForecasts = await getForecastWithFallback(
       location.longitude
     );
 
-    await saveForecastCache(
-      supabase,
-      location.latitude,
-      location.longitude,
-      liveForecast
-    );
+    try {
+      await saveForecastCache(
+        supabase,
+        location.latitude,
+        location.longitude,
+        liveForecast
+      );
+    } catch (error) {
+      console.warn("Could not save forecast cache:", error);
+    }
 
     return liveForecast;
   },
@@ -232,6 +335,9 @@ const hourlyForecasts = await getForecastWithFallback(
   }
 
   const selectedDates = requestedDates;
+  const hourlyForecastsByDay = selectedDates.map(
+  (date) => groupedForecasts.get(date) ?? []
+);
 
 const missingDate = selectedDates.find(
   (date) => !groupedForecasts.has(date)
@@ -266,14 +372,15 @@ if (missingDate) {
   });
 
   // 6. Generate the multi-day itinerary using the core planner.
- const plan = evaluateAttractionsForMultiDayTrip(
-  johorAttractions,
+  const plan = evaluateAttractionsForMultiDayTrip(
+  districtAttractions,
   dailyForecasts,
   {
     latitude: location.latitude,
     longitude: location.longitude,
   },
-  preferences
+  preferences,
+  hourlyForecastsByDay
 );
 
   // 7. Convert planner recommendations into the app's display format.
@@ -305,9 +412,12 @@ if (missingDate) {
     const recommended = day.recommendedAttractions;
 
     const activities = recommended.map((item, activityIndex) => ({
-      time: ["08:30 AM", "11:30 AM", "02:30 PM", "05:00 PM"][
-        activityIndex % 4
-      ],
+      time: item.scheduledTime ?? [
+  "08:30 AM",
+  "11:30 AM",
+  "02:30 PM",
+  "05:00 PM",
+][activityIndex % 4],
       title: item.attraction.name,
       type:
         item.attraction.environment === "outdoor"
@@ -354,95 +464,38 @@ if (missingDate) {
     };
   });
 
-    // 8. Recommend accommodation for multi-day trips.
-  const stays: StayRecommendation[] = [];
+  // 8. Recommend accommodation for multi-day trips.
+  const dailyLocations = plan.days.map((day, index) => {
+    const recommended = day.recommendedAttractions;
 
-  if (selectedDates.length > 1 && johorAccommodations.length > 0) {
-    let currentAccommodation: Accommodation | null = null;
-    let currentStay: StayRecommendation | null = null;
-
-    for (let index = 0; index < plan.days.length; index++) {
-      const recommended = plan.days[index].recommendedAttractions;
-
-      // Calculate the centre of the day's recommended attractions.
-      const latitude =
+    return {
+      date: selectedDates[index],
+      latitude:
         recommended.length > 0
           ? recommended.reduce(
               (total, item) => total + item.attraction.latitude,
               0
             ) / recommended.length
-          : location.latitude;
-
-      const longitude =
+          : location.latitude,
+      longitude:
         recommended.length > 0
           ? recommended.reduce(
               (total, item) => total + item.attraction.longitude,
               0
             ) / recommended.length
-          : location.longitude;
+          : location.longitude,
+    };
+  });
 
-      if (!currentAccommodation) {
-        currentAccommodation = findNearestAccommodation(
-          johorAccommodations,
-          latitude,
-          longitude
-        );
-
-        if (currentAccommodation) {
-          currentStay = {
-            startDate: selectedDates[index],
-            endDate: selectedDates[selectedDates.length - 1],
-            accommodation: currentAccommodation,
-          };
-
-          stays.push(currentStay);
-        }
-
-        continue;
-      }
-
-      // Change accommodation if the next day's itinerary
-      // is at least 40 km from the current accommodation.
-      if (
-        calculateDistanceKm(
-          currentAccommodation.latitude,
-          currentAccommodation.longitude,
-          latitude,
-          longitude
-        ) >= 40
-      ) {
-        const nextAccommodation = findNearestAccommodation(
-          johorAccommodations,
-          latitude,
-          longitude
-        );
-
-        if (
-          nextAccommodation &&
-          nextAccommodation.id !== currentAccommodation.id
-        ) {
-          if (currentStay) {
-            currentStay.endDate = selectedDates[index - 1];
-          }
-
-          currentAccommodation = nextAccommodation;
-
-          currentStay = {
-            startDate: selectedDates[index],
-            endDate: selectedDates[selectedDates.length - 1],
-            accommodation: currentAccommodation,
-          };
-
-          stays.push(currentStay);
-        }
-      }
-    }
-  }
-
-  return {
+  const stays = recommendAccommodationsForDays(
+    dailyLocations,
+    districtAccommodations
+  );
+    return {
     city: location.name,
     country: "Malaysia",
     days,
     stays,
+    unmetCategories: plan.unmetCategories,
   };
 }

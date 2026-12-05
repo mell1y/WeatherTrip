@@ -25,6 +25,23 @@ export function calculateWeatherSuitability(
   const isWindy = forecast.windSpeed >= 30;
   const isThunderstorm = forecast.thunderstorm;
 
+
+  // Do not recommend outdoor attractions during very heavy rain or thunderstorms.
+  if (
+    attraction.environment === "outdoor" &&
+    (isVeryRainy || isThunderstorm)
+  ) {
+    return {
+      score: 0,
+      reasons: [
+        isThunderstorm
+          ? "Outdoor activities are not recommended during thunderstorms."
+          : "Outdoor activities are not recommended when rain probability is 80% or higher.",
+      ],
+    };
+  }
+
+
   // Thunderstorms have a separate impact on suitability.
   if (isThunderstorm) {
     if (attraction.environment === "outdoor") {

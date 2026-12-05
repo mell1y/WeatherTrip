@@ -51,37 +51,43 @@ describe("Weather Suitability Engine", () => {
     expect(result.score).toBe(100);
   });
 
-  it("should reduce outdoor attraction scores during heavy rain", () => {
-    const attraction = createAttraction("outdoor");
 
-    const result = calculateWeatherSuitability(
-      attraction,
-      sampleForecast
-    );
+it("should exclude outdoor attractions when rain probability is 80% or higher", () => {
+  const attraction = createAttraction("outdoor");
 
-    expect(result.score).toBeLessThan(100);
-    expect(result.score).toBeGreaterThanOrEqual(0);
-  });
+  const result = calculateWeatherSuitability(
+    attraction,
+    sampleForecast
+  );
 
-  it("should apply a separate thunderstorm penalty to outdoor attractions", () => {
-    const attraction = createAttraction("outdoor");
+  expect(result.score).toBe(0);
+  expect(result.reasons).toContain(
+    "Outdoor activities are not recommended when rain probability is 80% or higher."
+  );
+});
 
-    const thunderstormForecast: Forecast = {
-      ...sampleForecast,
-      rainProbability: 0,
-      thunderstorm: true,
-    };
 
-    const result = calculateWeatherSuitability(
-      attraction,
-      thunderstormForecast
-    );
 
-    expect(result.score).toBe(50);
-    expect(result.reasons).toContain(
-      "Thunderstorms may significantly affect outdoor activities."
-    );
-  });
+it("should exclude outdoor attractions during thunderstorms", () => {
+  const attraction = createAttraction("outdoor");
+
+  const thunderstormForecast: Forecast = {
+    ...sampleForecast,
+    rainProbability: 0,
+    thunderstorm: true,
+  };
+
+  const result = calculateWeatherSuitability(
+    attraction,
+    thunderstormForecast
+  );
+
+  expect(result.score).toBe(0);
+  expect(result.reasons).toContain(
+    "Outdoor activities are not recommended during thunderstorms."
+  );
+});
+
 
   it("should apply a moderate heat penalty to mixed attractions", () => {
     const attraction = createAttraction("mixed");
@@ -167,7 +173,8 @@ describe("Weather Suitability Engine", () => {
     expect(result.score).toBeGreaterThanOrEqual(0);
   });
 
-  it("should apply both heavy rain and thunderstorm penalties to outdoor attractions", () => {
+
+it("should exclude outdoor attractions during heavy rain and thunderstorms", () => {
   const attraction = createAttraction("outdoor");
 
   const severeWeatherForecast: Forecast = {
@@ -183,14 +190,12 @@ describe("Weather Suitability Engine", () => {
     severeWeatherForecast
   );
 
-  expect(result.score).toBe(5);
+  expect(result.score).toBe(0);
   expect(result.reasons).toContain(
-    "Rain may affect outdoor activities."
+    "Outdoor activities are not recommended during thunderstorms."
   );
-  expect(result.reasons).toContain(
-    "Thunderstorms may significantly affect outdoor activities."
-  );
-  });
+});
+
 
   it("should never allow the weather suitability score to fall below zero", () => {
   const attraction = createAttraction("outdoor");

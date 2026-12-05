@@ -15,6 +15,12 @@ export const MIN_REPLACEMENT_SCORE = 36;
 // Estimated driving-time settings.
 export const ROAD_DISTANCE_FACTOR = 1.3;
 export const AVERAGE_DRIVING_SPEED_KMH = 40;
+const ACTIVITY_TIME_SLOTS = [
+  "08:30",
+  "11:30",
+  "14:30",
+  "17:00",
+];
 
 /**
  * Estimates driving time from straight-line distance.
@@ -44,7 +50,9 @@ export interface EvaluatedAttraction {
   attraction: Attraction;
   suitability: SuitabilityResult;
   distanceKm: number;
-    estimatedTravelTimeMinutes: number;
+  estimatedTravelTimeMinutes: number;
+  scheduledTime?: string;
+  evaluatedForecast?: Forecast;
 }
 
 export interface ScheduledActivity {
@@ -173,6 +181,48 @@ function isAttractionOpenOnDate(
   );
 }
 
+function getForecastForTimeSlot(
+  dailyForecast: Forecast,
+  hourlyForecasts: Forecast[],
+  timeSlot: string
+): Forecast {
+  const localDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: dailyForecast.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(dailyForecast.datetime));
+
+  // Johor uses Malaysia Standard Time (UTC+8).
+  const targetTime = new Date(
+    `${localDate}T${timeSlot}:00+08:00`
+  );
+
+  if (hourlyForecasts.length === 0) {
+    return {
+      ...dailyForecast,
+      datetime: targetTime.toISOString(),
+    };
+  }
+
+  const nearestForecast = hourlyForecasts.reduce((nearest, current) => {
+    const currentDifference = Math.abs(
+      new Date(current.datetime).getTime() - targetTime.getTime()
+    );
+
+    const nearestDifference = Math.abs(
+      new Date(nearest.datetime).getTime() - targetTime.getTime()
+    );
+
+    return currentDifference < nearestDifference ? current : nearest;
+  });
+
+  return {
+    ...nearestForecast,
+    datetime: targetTime.toISOString(),
+  };
+}
+
 /**
  * Evaluates attractions based on weather suitability,
  * user budget and geographical proximity.
@@ -181,10 +231,11 @@ export function evaluateAttractionsForTrip(
   attractions: Attraction[],
   forecast: Forecast,
   tripLocation: TripLocation,
-  preferences: PlannerPreferences
+  preferences: PlannerPreferences,
+  hourlyForecasts: Forecast[] = []
 ): AttractionPlanningResult {
   const evaluatedAttractions: EvaluatedAttraction[] =
-    attractions.map((attraction) => {
+    attractions.flatMap((attraction) => {
       const distanceKm = calculateDistance(
         tripLocation,
         {
@@ -193,19 +244,51 @@ export function evaluateAttractionsForTrip(
         }
       );
 
-      return {
-        attraction,
-        suitability: calculateWeatherSuitability(
-          attraction,
-          forecast
-        ),
-        distanceKm,
-        estimatedTravelTimeMinutes:
-          estimateTravelTimeMinutes(distanceKm),
-      };
+      const timeSlots =
+        hourlyForecasts.length > 0
+          ? ACTIVITY_TIME_SLOTS
+          : [null];
+
+      return timeSlots.map((timeSlot) => {
+        const slotForecast = timeSlot
+          ? getForecastForTimeSlot(
+              forecast,
+              hourlyForecasts,
+              timeSlot
+            )
+          : forecast;
+
+        let scheduledTime: string | undefined;
+
+        if (timeSlot) {
+          const [hour, minute] = timeSlot
+            .split(":")
+            .map(Number);
+
+          const period = hour >= 12 ? "PM" : "AM";
+          const displayHour = hour % 12 || 12;
+
+          scheduledTime =
+            `${String(displayHour).padStart(2, "0")}:` +
+            `${String(minute).padStart(2, "0")} ${period}`;
+        }
+
+        return {
+  attraction,
+  suitability: calculateWeatherSuitability(
+    attraction,
+    slotForecast
+  ),
+  distanceKm,
+  estimatedTravelTimeMinutes:
+    estimateTravelTimeMinutes(distanceKm),
+  scheduledTime,
+  evaluatedForecast: slotForecast,
+};
+      });
     });
 
-  const attractionLimit = {
+    const attractionLimit = {
     relaxed: 2,
     balanced: 3,
     intense: 4,
@@ -216,7 +299,7 @@ export function evaluateAttractionsForTrip(
     .filter((item) =>
       isAttractionOpenOnDate(
         item.attraction,
-        forecast,
+        item.evaluatedForecast ?? forecast,
         item.estimatedTravelTimeMinutes
       )
     )
@@ -234,6 +317,7 @@ export function evaluateAttractionsForTrip(
   const selected: EvaluatedAttraction[] = [];
   const selectedIds = new Set<string>();
   const coveredCategories = new Set<string>();
+  const usedTimeSlots = new Set<string>();
 
   let remainingBudget = preferences.budget;
 
@@ -245,8 +329,13 @@ export function evaluateAttractionsForTrip(
     )
   ) {
     const bestCandidate = eligibleAttractions
-      .filter((item) => !selectedIds.has(item.attraction.id))
-      .filter(
+  .filter((item) => !selectedIds.has(item.attraction.id))
+  .filter(
+    (item) =>
+      !item.scheduledTime ||
+      !usedTimeSlots.has(item.scheduledTime)
+  )
+  .filter(
         (item) =>
           (item.attraction.spendingMax ?? Infinity) <=
           remainingBudget
@@ -283,6 +372,10 @@ export function evaluateAttractionsForTrip(
     selected.push(bestCandidate.item);
     selectedIds.add(bestCandidate.item.attraction.id);
 
+    if (bestCandidate.item.scheduledTime) {
+  usedTimeSlots.add(bestCandidate.item.scheduledTime);
+}
+
     remainingBudget -=
       bestCandidate.item.attraction.spendingMax!;
 
@@ -291,10 +384,15 @@ export function evaluateAttractionsForTrip(
     );
   }
 
-  // Fill remaining slots with the best eligible attractions.
+    // Fill remaining slots with the best eligible attractions.
   for (const item of eligibleAttractions) {
     if (selected.length >= attractionLimit) break;
     if (selectedIds.has(item.attraction.id)) continue;
+
+    if (
+      item.scheduledTime &&
+      usedTimeSlots.has(item.scheduledTime)
+    ) continue;
 
     const cost = item.attraction.spendingMax;
 
@@ -303,6 +401,10 @@ export function evaluateAttractionsForTrip(
     selected.push(item);
     selectedIds.add(item.attraction.id);
     remainingBudget -= cost;
+
+    if (item.scheduledTime) {
+      usedTimeSlots.add(item.scheduledTime);
+    }
   }
 
   const unmetCategories = preferences.interests.filter(
@@ -319,19 +421,21 @@ export interface MultiDayAttractionPlanningResult {
   days: AttractionPlanningResult[];
   totalCost: number;
   remainingBudget: number;
+  unmetCategories: PlannerPreferences["interests"];
 }
 
 export function evaluateAttractionsForMultiDayTrip(
   attractions: Attraction[],
   dailyForecasts: Forecast[],
   tripLocation: TripLocation,
-  preferences: PlannerPreferences
+  preferences: PlannerPreferences,
+  hourlyForecastsByDay: Forecast[][] = []
 ): MultiDayAttractionPlanningResult {
   const selectedIds = new Set<string>();
   const days: AttractionPlanningResult[] = [];
   let remainingBudget = preferences.budget;
 
-  for (const forecast of dailyForecasts) {
+  for (const [index, forecast] of dailyForecasts.entries()) {
     const availableAttractions = attractions.filter(
       (attraction) => !selectedIds.has(attraction.id)
     );
@@ -340,7 +444,8 @@ export function evaluateAttractionsForMultiDayTrip(
       availableAttractions,
       forecast,
       tripLocation,
-      { ...preferences, budget: remainingBudget }
+      { ...preferences, budget: remainingBudget },
+      hourlyForecastsByDay[index] ?? []
     );
 
     for (const item of dayPlan.recommendedAttractions) {
@@ -351,10 +456,23 @@ export function evaluateAttractionsForMultiDayTrip(
     days.push(dayPlan);
   }
 
+    const coveredCategories = new Set(
+    days.flatMap((day) =>
+      day.recommendedAttractions.flatMap(
+        (item) => item.attraction.categories
+      )
+    )
+  );
+
+  const unmetCategories = preferences.interests.filter(
+    (category) => !coveredCategories.has(category)
+  );
+
   return {
     days,
     totalCost: preferences.budget - remainingBudget,
     remainingBudget,
+    unmetCategories,
   };
 }
 
