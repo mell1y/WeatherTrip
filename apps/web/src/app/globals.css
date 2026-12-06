@@ -24,3 +24,749 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* ===== ClimaTrip theme: Swiss / ink-on-paper ===== */
+:root {
+  --text: #123C69;
+  --background: #EDC7B7;
+  --primary: #EEE2DC;
+  --secondary: #EEE2DC;
+  --accent: #AC3B61;
+
+  --ink: #123C69;      /* full-contrast border / inverted fill */
+  --line: #4A6585;     /* resting border (muted ink) */
+  --paper: #EEE2DC;    /* surface */
+  --shade: #E8D9D1;    /* hover surface */
+  --shade-2: #DCC6BB;  /* pressed surface */
+  --r: 2px;            /* corner radius for everything */
+  --ct-ease: ease-out;
+  --ct-fast: 120ms;
+  --ct-base: 150ms;
+}
+
+body {
+  background: var(--background);
+  color: var(--text);
+}
+
+@theme {
+  --color-white: #EEE2DC;
+
+  --color-slate-50: #F6EFEB;
+  --color-slate-100: #E8D9D1;
+  --color-slate-200: #DCC6BB;
+  --color-slate-300: #C9AFA2;
+  --color-slate-400: #7C8AA0;
+  --color-slate-500: #4A6585;
+  --color-slate-600: #36557C;
+  --color-slate-700: #264A74;
+  --color-slate-800: #1A4170;
+  --color-slate-900: #123C69;
+
+  --color-sky-50: #F8E8EE;
+  --color-sky-100: #F2D3DE;
+  --color-sky-200: #E6B0C3;
+  --color-sky-300: #D68BA5;
+  --color-sky-400: #C46485;
+  --color-sky-500: #B64C71;
+  --color-sky-600: #AC3B61;
+  --color-sky-700: #8F2F50;
+  --color-sky-800: #722641;
+  --color-sky-900: #5A1F34;
+
+  --color-teal-50: #F5EAE4;
+  --color-teal-100: #EFDDD3;
+  --color-teal-200: #E6CABD;
+  --color-teal-300: #9AA8C0;
+  --color-teal-400: #6580A6;
+  --color-teal-500: #3F6190;
+  --color-teal-600: #2A4F7F;
+  --color-teal-700: #1D4573;
+  --color-teal-800: #123C69;
+  --color-teal-900: #0E3052;
+
+  --color-cyan-500: #3F6190;
+}
+
+/* =====================================================================
+   1. FLATTEN: no shadows, glows, blur, gradients, bubbly corners
+   (unlayered, so it beats every Tailwind utility)
+   ===================================================================== */
+*, ::before, ::after {
+  border-color: var(--line);
+  --tw-ring-color: var(--line);
+  --tw-shadow: 0 0 #0000;
+  --tw-inset-shadow: 0 0 #0000;
+}
+[class*="drop-shadow"] { filter: none; }
+[class*="backdrop-blur"] { backdrop-filter: none; }
+[class*="rounded"] { border-radius: var(--r); }
+
+[class*="bg-gradient"] { background-image: none; background-color: var(--paper); }
+[class*="bg-gradient"].text-white,
+:is(button, a)[class*="bg-gradient"] { background-color: var(--ink); color: var(--paper); }
+:is(button, a)[class*="bg-gradient"] { border: 1.5px solid var(--ink); }
+.bg-clip-text { background: none; color: var(--accent); }
+
+/* structural borders */
+section[class~="border"] { border-width: 1.5px; border-color: var(--ink); }
+[role="dialog"], .ct-pop { border: 1.5px solid var(--ink); }
+
+/* =====================================================================
+   2. SHARED TRANSITIONS (120ms, linear colour, no bounce)
+   ===================================================================== */
+:where(button, a[href], summary, select, input, [role="button"], .ct-lift):where(:not(.ct-step)) {
+  transition: background-color var(--ct-fast) linear, color var(--ct-fast) linear,
+    border-color var(--ct-fast) linear, scale var(--ct-fast) ease-out,
+    opacity var(--ct-fast) linear;
+}
+:where(button:not(:disabled), a[href], summary, select, [role="button"]) { cursor: pointer; }
+:where(button:disabled) { cursor: not-allowed; }
+
+/* =====================================================================
+   3. POLARITY INVERSION: buttons, pills, tiles
+   ===================================================================== */
+:where(button, a[href]):not(.ct-step, .underline, :disabled, :has(.group)):hover {
+  background-color: var(--ink);
+  background-image: none;
+  color: var(--paper);
+  border-color: var(--ink);
+  scale: 1;
+}
+:where(button, a[href]):not(.ct-step, .underline, :disabled, :has(.group)):hover
+  :where(span, p, strong, svg):not([class*="bg-"]) {
+  color: inherit;
+}
+
+/* already-dark / selected surfaces: rest state */
+button:is(.bg-sky-600, [aria-pressed="true"]) {
+  background-color: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+  --tw-ring-shadow: 0 0 #0000;
+}
+button[aria-pressed="true"] :where(span, svg):not([class*="bg-"]) { color: inherit; }
+
+/* already-dark / selected surfaces: hover flips to paper */
+button:is(.bg-slate-900, .bg-red-700, .bg-sky-600, [aria-pressed="true"], [class*="bg-gradient"]):not(.ct-step, :disabled, :has(.group)):hover,
+a[href][class*="bg-gradient"]:hover {
+  background-color: var(--paper);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* accordion header (contains the score badges): border-lock instead of inversion */
+button:has(.group):hover { border-color: var(--ink); background-color: var(--shade); }
+
+/* press: tight compression, zero bounce */
+:where(button, a[href], summary):not(.ct-step, .underline, :disabled):active { scale: 0.98; }
+.underline:hover { text-decoration-thickness: 2px; }
+summary:hover { background-color: var(--shade); }
+
+/* =====================================================================
+   4. BORDER LOCK: cards & containers stay flat
+   ===================================================================== */
+.ct-lift { border-width: 1.5px; }
+.ct-lift:hover { border-color: var(--ink); background-color: var(--shade); }
+.ct-lift[role="button"]:active:not(:has(:is(button, a, select, input, label):active)) {
+  border-color: var(--ink);
+  background-color: var(--shade-2);
+  outline: 1px solid var(--ink);
+  outline-offset: -4px;
+}
+
+/* inputs & selects */
+input:not([type="checkbox"], [type="search"]):hover, select:hover {
+  border-color: var(--ink);
+  background-color: var(--shade);
+}
+input:not([type="checkbox"], [type="search"]):focus, select:focus {
+  border-color: var(--ink);
+  outline: 1.5px solid var(--ink);
+  outline-offset: 0;
+  --tw-ring-shadow: 0 0 #0000;
+}
+label:has(> input[type="search"]):hover { border-color: var(--ink); }
+label:has(> input[type="search"]):focus-within {
+  border-color: var(--ink);
+  outline: 1.5px solid var(--ink);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* checkbox: square, snaps to a solid fill */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper) center / 10px no-repeat;
+  cursor: pointer;
+  transition: none;
+}
+input[type="checkbox"]:checked {
+  background-color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5l2.5 2.5L10 3' fill='none' stroke='%23EEE2DC' stroke-width='2'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:active { scale: 0.9; }
+
+/* focus ring: solid, square, no glow */
+:where(button, a[href], summary, select, input[type="checkbox"]):where(:not(.ct-step)):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* icons: only functional rotation (chevrons) */
+:is(button, a, summary) svg { transition: rotate var(--ct-base) ease-out; }
+
+/* =====================================================================
+   5. QUIET TRANSITIONS: panels, accordions, popovers, modals
+   ===================================================================== */
+@keyframes ct-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ct-fade-out { to { opacity: 0; } }
+
+.ct-panel { animation: ct-fade-in var(--ct-base) ease-out backwards; }
+
+.ct-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: calc(var(--ct-gap, 0rem) * -1);
+  transition: grid-template-rows var(--ct-base) ease-out,
+    opacity var(--ct-base) ease-out, margin-top var(--ct-base) ease-out;
+}
+.ct-collapse[data-open="true"] { grid-template-rows: 1fr; opacity: 1; margin-top: 0; }
+.ct-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px;
+  margin: -4px;
+  visibility: hidden;
+  transition: visibility 0s linear var(--ct-base);
+}
+.ct-collapse[data-open="true"] > .ct-collapse-inner { visibility: visible; transition-delay: 0s; }
+
+.ct-pop, .ct-fade {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--ct-base) ease-out, visibility 0s linear var(--ct-base);
+}
+.ct-pop[data-open="true"], .ct-fade[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--ct-base) ease-out, visibility 0s linear 0s;
+}
+
+.ct-modal-host > div { animation: ct-fade-in var(--ct-base) ease-out; }
+[role="dialog"][aria-modal="true"] { animation: ct-fade-in var(--ct-base) ease-out; }
+.ct-modal-host[data-closing="true"] > div { animation: ct-fade-out var(--ct-base) ease-out forwards; }
+.ct-modal-host[data-closing="true"] [role="dialog"] {
+  animation: ct-fade-out var(--ct-base) ease-out forwards;
+  pointer-events: none;
+}
+
+/* =====================================================================
+   6. SIDE RAIL: square nodes, sliding indicator, hover labels
+   ===================================================================== */
+.ct-track {
+  --ct-row: 48px;
+  position: fixed;
+  right: 1.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 30px;
+}
+.ct-track-line {
+  position: absolute;
+  left: 50%;
+  margin-left: -1px;
+  top: calc(var(--ct-row) / 2);
+  height: calc((var(--ct-count) - 1) * var(--ct-row));
+  width: 0;
+  border-left: 2px solid var(--line);
+  pointer-events: none;
+}
+.ct-track-line::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 0;
+  width: 0;
+  height: calc(var(--ct-index) * var(--ct-row));
+  border-left: 2px solid var(--ink);
+  transition: height var(--ct-base) ease-out;
+}
+/* sliding active indicator */
+.ct-track-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  transform: translateY(calc(var(--ct-index) * var(--ct-row) + (var(--ct-row) - 30px) / 2));
+  transition: transform var(--ct-base) ease-out;
+  pointer-events: none;
+}
+.ct-step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: var(--ct-row);
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.ct-step:focus-visible { outline: none; }
+.ct-step:focus-visible .ct-step-node { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+.ct-step-node {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 0 var(--paper);
+  transition: background-color var(--ct-fast) linear, border-color var(--ct-fast) linear,
+    box-shadow var(--ct-fast) linear;
+}
+.ct-step:hover .ct-step-node,
+.ct-step:focus-visible .ct-step-node {
+  border-color: var(--paper);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--paper);
+}
+.ct-step-active .ct-step-node {
+  border-color: var(--paper);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--paper);
+}
+
+.ct-step-pill {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  padding: 0.3rem 0.7rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--r);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--ct-fast) linear, background-color var(--ct-fast) linear,
+    color var(--ct-fast) linear, visibility 0s linear var(--ct-fast);
+}
+.ct-step:hover .ct-step-pill,
+.ct-step:focus-visible .ct-step-pill {
+  opacity: 1;
+  visibility: visible;
+  background: var(--paper);
+  color: var(--ink);
+  outline: 1.5px solid var(--paper);
+  transition-delay: 0s;
+}
+.ct-step-active .ct-step-pill { background: var(--paper); color: var(--ink); }
+.ct-tab-badge {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: var(--r);
+  background: transparent;
+}
+@media (max-width: 640px) {
+  .ct-track { right: 0.35rem; }
+}
+
+/* =====================================================================
+   6b. MASTHEAD: newspaper nameplate that condenses on scroll
+   ===================================================================== */
+.ct-masthead {
+  background: linear-gradient(
+    to bottom,
+    rgba(238, 226, 220, 0.9) 0%,
+    rgba(238, 226, 220, 0.78) 100%
+  );
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid rgba(238, 226, 220, 0.5);
+  box-shadow: 0 10px 18px -10px rgba(8, 12, 20, 0.45);
+}
+.ct-masthead-dateline {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows var(--ct-base) ease-out,
+    opacity var(--ct-base) ease-out;
+}
+.ct-masthead-dateline > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.ct-masthead-row {
+  padding-block: 0.75rem;
+  transition: padding-block var(--ct-base) ease-out;
+}
+.ct-masthead-logo {
+  height: 3.5rem;
+  transition: height var(--ct-base) ease-out;
+}
+.ct-masthead[data-condensed="true"] .ct-masthead-dateline {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.ct-masthead[data-condensed="true"] .ct-masthead-row { padding-block: 0.35rem; }
+.ct-masthead[data-condensed="true"] .ct-masthead-logo { height: 2.25rem; }
+
+/* =====================================================================
+   6c. NEWSPRINT: dark torn-newspaper photo background
+   ===================================================================== */
+.ct-newsprint {
+  background-color: #1a1a1a;
+  background-image:
+    linear-gradient(rgba(8, 12, 20, 0.55), rgba(8, 12, 20, 0.55)),
+    url("https://i.imgur.com/XzIQ8lm.jpeg");
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+/* =====================================================================
+   6d. GATE: pixel loading screen + login character
+   ===================================================================== */
+.ct-load {
+  border-bottom: 3px double var(--ink);
+  transition: transform 650ms cubic-bezier(0.7, 0, 0.2, 1);
+  will-change: transform;
+}
+/* Shared newspaper backdrop for loading screen + login */
+.ct-gate-bg {
+  background-color: var(--background);
+  background-image:
+    linear-gradient(rgba(238, 226, 220, 0.8), rgba(238, 226, 220, 0.8)),
+    url("https://i.imgur.com/XzIQ8lm.jpeg");
+  background-size: cover;
+  background-position: center;
+}
+.ct-load-leave { transform: translateY(-100%); }
+
+@keyframes ct-leg-a { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes ct-leg-b { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
+.ct-leg-a { animation: ct-leg-a 400ms steps(1, end) infinite; }
+.ct-leg-b { opacity: 0; animation: ct-leg-b 400ms steps(1, end) infinite; }
+@keyframes ct-bob { 0%, 49.9% { transform: translateY(0); } 50%, 100% { transform: translateY(-5px); } }
+.ct-bob { animation: ct-bob 400ms steps(1, end) infinite; }
+
+@keyframes ct-rain {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(104px); opacity: 1; }
+}
+.ct-drop {
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: 9px;
+  background: var(--line);
+  animation: ct-rain 700ms linear infinite;
+}
+@keyframes ct-rain-long {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(110vh); }
+}
+.ct-drop-long {
+  position: absolute;
+  top: -16px;
+  width: 3px;
+  height: 10px;
+  background: var(--ink);
+  opacity: 0.22;
+  animation: ct-rain-long 1.6s linear infinite;
+}
+
+@keyframes ct-pop { from { transform: scaleY(0.1); } to { transform: scaleY(1); } }
+.ct-umbrella {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: ct-pop 240ms steps(4, end) both;
+}
+
+@keyframes ct-shrug {
+  0%, 100% { transform: translateY(0); }
+  20%, 60% { transform: translateY(-8px); }
+  40%, 80% { transform: translateY(0); }
+}
+.ct-shrug { animation: ct-shrug 900ms steps(6, end) 1; }
+@keyframes ct-walk-off { to { transform: translateX(80vw); } }
+.ct-walk-off { animation: ct-walk-off 1000ms steps(20, end) forwards; }
+
+.ct-bubble {
+  position: relative;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  padding: 0.45rem 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.ct-bubble::after {
+  content: "";
+  position: absolute;
+  left: 36px;
+  bottom: -7px;
+  width: 8px;
+  height: 8px;
+  background: var(--paper);
+  border-right: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
+  transform: rotate(45deg);
+}
+
+/* Weather assistant mascot: die-cut sticker */
+.ct-chat-btn {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 70px;
+  height: 92px;
+  padding: 0 0 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.ct-chat-btn.ct-chat-btn:hover,
+.ct-chat-btn.ct-chat-btn:active {
+  background: transparent;
+  color: inherit;
+}
+.ct-chat-btn:hover .ct-chat-hop { transform: translateY(-4px); }
+
+/* sticker outline: thick paper edge + thin ink edge */
+.ct-chat-sticker {
+  display: flex;
+  filter:
+    drop-shadow(3px 0 0 var(--paper))
+    drop-shadow(-3px 0 0 var(--paper))
+    drop-shadow(0 3px 0 var(--paper))
+    drop-shadow(0 -3px 0 var(--paper))
+    drop-shadow(1px 0 0 var(--ink))
+    drop-shadow(-1px 0 0 var(--ink))
+    drop-shadow(0 1px 0 var(--ink))
+    drop-shadow(0 -1px 0 var(--ink));
+}
+
+/* pixel shadow on the ground */
+.ct-chat-ground {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 44px;
+  height: 6px;
+  margin-left: -22px;
+  background: var(--ink);
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+/* idle hop: a quick double bounce every few seconds */
+.ct-chat-hop {
+  display: flex;
+  transition: transform 120ms steps(2, end);
+  animation: ct-hop 2.4s steps(1, end) infinite;
+}
+.ct-chat-open .ct-chat-hop { animation: none; }
+@keyframes ct-hop {
+  0%, 80% { transform: translateY(0); }
+  84% { transform: translateY(-8px); }
+  88% { transform: translateY(0); }
+  92% { transform: translateY(-5px); }
+  96%, 100% { transform: translateY(0); }
+}
+
+/* speech bubble above the mascot */
+.ct-chat-bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  white-space: nowrap;
+  animation: ct-say 200ms ease-out both;
+}
+.ct-chat-bubble::after { left: auto; right: 28px; }
+@keyframes ct-say {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* idle hop: a quick double bounce every few seconds */
+.ct-chat-hop {
+  display: flex;
+  animation: ct-hop 2.4s steps(1, end) infinite;
+}
+.ct-chat-open .ct-chat-hop { animation: none; }
+@keyframes ct-hop {
+  0%, 80% { transform: translateY(0); }
+  84% { transform: translateY(-8px); }
+  88% { transform: translateY(0); }
+  92% { transform: translateY(-5px); }
+  96%, 100% { transform: translateY(0); }
+}
+
+/* speech bubble above the mascot */
+.ct-chat-bubble {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  right: 0;
+  white-space: nowrap;
+  animation: ct-say 200ms ease-out both;
+}
+.ct-chat-bubble::after { left: auto; right: 28px; }
+@keyframes ct-say {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Weather assistant: in-dialog guide */
+.ct-guide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ct-guide-pet {
+  position: relative;
+  display: flex;
+  flex: none;
+  padding-bottom: 6px;
+}
+.ct-guide-pet::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 15%;
+  width: 70%;
+  height: 4px;
+  background: var(--ink);
+  opacity: 0.25;
+}
+.ct-guide-bubble {
+  max-width: 32rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  animation: ct-say 200ms ease-out both;
+}
+/* tail points left, toward the mascot */
+.ct-guide-bubble::after {
+  left: -6px;
+  bottom: auto;
+  top: 50%;
+  margin-top: -4px;
+  border-right: 0;
+  border-left: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-drop, .ct-drop-long { display: none; }
+}
+
+/* =====================================================================
+   7. REDUCED MOTION
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  :is(button, a, summary, input):active { scale: none !important; }
+}
+
+/* =====================================================================
+   8. CLICK FUN: paper scraps, paper plane, pixel cursor
+   ===================================================================== */
+.ct-click-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ct-scrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--w);
+  height: var(--h);
+  box-sizing: border-box;
+  background: var(--c);
+  border: 1px solid var(--ink);
+  animation: ct-scrap 650ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes ct-scrap {
+  0% {
+    transform: translate(-50%, -50%) translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  70% { opacity: 1; }
+  100% {
+    transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--rot));
+    opacity: 0;
+  }
+}
+.ct-plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  animation: ct-plane 900ms steps(18, end) forwards;
+  will-change: transform, opacity;
+}
+.ct-plane svg { display: block; }
+@keyframes ct-plane {
+  0% {
+    transform: translate(-50%, -50%) translate(0, 0) rotate(var(--ang)) scaleX(var(--flip));
+    opacity: 1;
+  }
+  75% { opacity: 1; }
+  100% {
+    transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--ang)) scaleX(var(--flip));
+    opacity: 0;
+  }
+}
+
+/* pixel cursor: ink arrow with a paper fill */
+body {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' width='20' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%23123C69' d='M0 0h1v1h-1zM0 1h2v1h-2zM0 2h1v1h-1zM2 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM5 5h1v1h-1zM0 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1zM0 8h1v1h-1zM8 8h1v1h-1zM0 9h1v1h-1zM6 9h4v1h-4zM0 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM0 11h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM7 11h1v1h-1zM0 12h2v1h-2zM5 12h1v1h-1zM8 12h1v1h-1zM0 13h1v1h-1zM6 13h2v1h-2z'/%3E%3Cpath fill='%23EEE2DC' d='M1 2h1v1h-1zM1 3h2v1h-2zM1 4h3v1h-3zM1 5h4v1h-4zM1 6h5v1h-5zM1 7h6v1h-6zM1 8h7v1h-7zM1 9h5v1h-5zM1 10h2v1h-2zM4 10h2v1h-2zM1 11h1v1h-1zM5 11h2v1h-2zM6 12h2v1h-2z'/%3E%3C/svg%3E") 0 0, auto;
+}
+/* over clickable things: same arrow, magenta fill */
+:is(button, a[href], summary, select, label, [role="button"], .cursor-pointer, input[type="checkbox"]):not(:disabled) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' width='20' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%23123C69' d='M0 0h1v1h-1zM0 1h2v1h-2zM0 2h1v1h-1zM2 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM5 5h1v1h-1zM0 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1zM0 8h1v1h-1zM8 8h1v1h-1zM0 9h1v1h-1zM6 9h4v1h-4zM0 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM0 11h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM7 11h1v1h-1zM0 12h2v1h-2zM5 12h1v1h-1zM8 12h1v1h-1zM0 13h1v1h-1zM6 13h2v1h-2z'/%3E%3Cpath fill='%23AC3B61' d='M1 2h1v1h-1zM1 3h2v1h-2zM1 4h3v1h-3zM1 5h4v1h-4zM1 6h5v1h-5zM1 7h6v1h-6zM1 8h7v1h-7zM1 9h5v1h-5zM1 10h2v1h-2zM4 10h2v1h-2zM1 11h1v1h-1zM5 11h2v1h-2zM6 12h2v1h-2z'/%3E%3C/svg%3E") 0 0, pointer;
+}
