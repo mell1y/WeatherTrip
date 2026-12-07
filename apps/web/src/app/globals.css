@@ -770,3 +770,119 @@ body {
 :is(button, a[href], summary, select, label, [role="button"], .cursor-pointer, input[type="checkbox"]):not(:disabled) {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' width='20' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%23123C69' d='M0 0h1v1h-1zM0 1h2v1h-2zM0 2h1v1h-1zM2 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM5 5h1v1h-1zM0 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1zM0 8h1v1h-1zM8 8h1v1h-1zM0 9h1v1h-1zM6 9h4v1h-4zM0 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM0 11h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM7 11h1v1h-1zM0 12h2v1h-2zM5 12h1v1h-1zM8 12h1v1h-1zM0 13h1v1h-1zM6 13h2v1h-2z'/%3E%3Cpath fill='%23AC3B61' d='M1 2h1v1h-1zM1 3h2v1h-2zM1 4h3v1h-3zM1 5h4v1h-4zM1 6h5v1h-5zM1 7h6v1h-6zM1 8h7v1h-7zM1 9h5v1h-5zM1 10h2v1h-2zM4 10h2v1h-2zM1 11h1v1h-1zM5 11h2v1h-2zM6 12h2v1h-2z'/%3E%3C/svg%3E") 0 0, pointer;
 }
+
+/* =====================================================================
+   9. DARK THEME (Settings → Appearance)
+   Remaps the same colour variables the light theme uses, so no class
+   in page.tsx needs to change.
+   ===================================================================== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: #EEE2DC;
+  --background: #0E1A2B;
+  --primary: #1B2B40;
+  --secondary: #1B2B40;
+  --accent: #E0708F;
+  --ink: #EEE2DC;
+  --line: #6F86A6;
+  --paper: #1B2B40;
+  --shade: #223552;
+  --shade-2: #2B4263;
+
+  --color-white: #1B2B40;
+
+  --color-slate-50: #223552;
+  --color-slate-100: #2B4263;
+  --color-slate-200: #36507A;
+  --color-slate-300: #4A6585;
+  --color-slate-400: #7C8AA0;
+  --color-slate-500: #9DB0C8;
+  --color-slate-600: #B7C5D8;
+  --color-slate-700: #CBD6E4;
+  --color-slate-800: #DDE5EF;
+  --color-slate-900: #EEE2DC;
+
+  --color-sky-50: #3A1A2A;
+  --color-sky-100: #4A2035;
+  --color-sky-200: #6B2C47;
+  --color-sky-300: #9B4A68;
+  --color-sky-400: #C46485;
+  --color-sky-500: #D0527A;
+  --color-sky-600: #AC3B61;
+  --color-sky-700: #E58AA8;
+  --color-sky-800: #EFA9BF;
+  --color-sky-900: #F6C7D5;
+
+  --color-teal-50: #1F3550;
+  --color-teal-100: #25405F;
+  --color-teal-200: #2F4F75;
+  --color-teal-300: #6580A6;
+  --color-teal-400: #7E98BD;
+  --color-teal-500: #9AB0CF;
+  --color-teal-600: #B2C4DD;
+  --color-teal-700: #C7D5E8;
+  --color-teal-800: #DCE6F2;
+  --color-teal-900: #EAF0F8;
+
+  --color-emerald-50: #12332B;
+  --color-emerald-100: #174238;
+  --color-emerald-200: #1F5A4C;
+  --color-emerald-700: #6FD9B2;
+  --color-emerald-800: #8FE5C4;
+  --color-emerald-900: #B5F0D8;
+
+  --color-amber-50: #3A2A10;
+  --color-amber-100: #4A3515;
+  --color-amber-200: #6B4D1C;
+  --color-amber-700: #F2B84B;
+  --color-amber-800: #F5C877;
+  --color-amber-900: #F9DDA6;
+
+  --color-red-50: #3A1717;
+  --color-red-100: #4A1D1D;
+  --color-red-200: #6B2A2A;
+  --color-red-600: #F08A8A;
+  --color-red-700: #F28F8F;
+  --color-red-800: #F6B0B0;
+
+  --color-indigo-50: #1E2347;
+  --color-indigo-100: #272D5A;
+  --color-indigo-200: #353D78;
+  --color-indigo-700: #A9B4F5;
+}
+
+/* hard-coded colours that variables can't reach */
+:root[data-theme="dark"] .ct-newsprint {
+  background-image:
+    linear-gradient(rgba(4, 8, 16, 0.78), rgba(4, 8, 16, 0.78)),
+    url("https://i.imgur.com/XzIQ8lm.jpeg");
+}
+:root[data-theme="dark"] .ct-gate-bg {
+  background-image:
+    linear-gradient(rgba(14, 26, 43, 0.86), rgba(14, 26, 43, 0.86)),
+    url("https://i.imgur.com/XzIQ8lm.jpeg");
+}
+:root[data-theme="dark"] .ct-masthead {
+  background: linear-gradient(
+    to bottom,
+    rgba(27, 43, 64, 0.92) 0%,
+    rgba(27, 43, 64, 0.82) 100%
+  );
+  border-bottom-color: rgba(238, 226, 220, 0.18);
+}
+:root[data-theme="dark"] input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5l2.5 2.5L10 3' fill='none' stroke='%231B2B40' stroke-width='2'/%3E%3C/svg%3E");
+}
+/* modal backdrops were "slate-900 at 50-60%", which is light in dark mode */
+:root[data-theme="dark"] [class*="bg-slate-900/"] {
+  background-color: rgba(4, 8, 16, 0.7);
+}
+/* the toggle knob stays light */
+:root[data-theme="dark"] [role="switch"] > span {
+  background-color: #EEE2DC;
+}
+/* text that sits straight on the dark newspaper background */
+:root[data-theme="dark"] footer [class*="text-white"] { color: #EEE2DC; }
+:root[data-theme="dark"] footer [class*="text-white/60"] { color: rgba(238, 226, 220, 0.65); }
+:root[data-theme="dark"] footer div[class*="border-white"] { border-color: rgba(238, 226, 220, 0.25); }
+:root[data-theme="dark"] main p[class*="text-white/"] { color: rgba(238, 226, 220, 0.85); }

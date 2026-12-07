@@ -33,6 +33,16 @@ interface DayWeather {
   condition: string;
   rainChance: number;
   summary?: string;
+  noForecast?: boolean;
+}
+
+interface HourlyPoint {
+  hour: number;
+  temperature: number | null;
+  rainProbability: number | null;
+  precipitation: number | null;
+  windSpeed: number | null;
+  thunderstorm: boolean;
 }
 
 interface ItineraryDay {
@@ -239,6 +249,66 @@ function formatHour(hour: number): string {
   return `${h12}:00 ${suffix}`;
 }
 
+const FORECAST_DAY_START = 7;
+const FORECAST_DAY_END = 20;
+
+// One day's summary from its hourly forecast. The day's rain chance is the
+// highest hourly chance between 7 AM and 8 PM, when people are out.
+function summarizeDay(
+  date: string,
+  hours?: Record<number, HourlyPoint>
+): DayWeather {
+  const all = hours ? Object.values(hours) : [];
+  const daytime = all.filter(
+    (p) => p.hour >= FORECAST_DAY_START && p.hour <= FORECAST_DAY_END
+  );
+  const withRain = daytime.filter((p) => p.rainProbability !== null);
+
+  if (withRain.length === 0) {
+    return {
+      date,
+      maxTemp: 0,
+      minTemp: 0,
+      condition: "No forecast yet",
+      rainChance: 0,
+      summary: "The forecast does not reach this day yet.",
+      noForecast: true,
+    };
+  }
+
+  let peak = withRain[0];
+  for (const p of withRain) {
+    if ((p.rainProbability ?? 0) > (peak.rainProbability ?? 0)) peak = p;
+  }
+  const rainChance = Math.round(peak.rainProbability ?? 0);
+  const temps = all
+    .map((p) => p.temperature)
+    .filter((t): t is number => t !== null);
+  const thunder = daytime.some((p) => p.thunderstorm);
+
+  const condition = thunder
+    ? "Thunderstorms"
+    : rainChance >= 70
+    ? "Rainy"
+    : rainChance >= 50
+    ? "Showers likely"
+    : rainChance >= 30
+    ? "Chance of showers"
+    : "Mostly dry";
+
+  return {
+    date,
+    maxTemp: temps.length ? Math.round(Math.max(...temps)) : 0,
+    minTemp: temps.length ? Math.round(Math.min(...temps)) : 0,
+    condition,
+    rainChance,
+    summary:
+      rainChance >= 30
+        ? `Highest rain risk around ${formatHour(peak.hour)} (${rainChance}%).`
+        : "Low rain risk through the day.",
+  };
+}
+
 function envBadgeStyle(env?: string): string {
   switch ((env || "").toLowerCase()) {
     case "indoor":
@@ -364,6 +434,7 @@ function SettingsMenu({
   displayName,
   onProfile,
   onSignOut,
+  onOpenSettings,
 }: {
   status: BackendStatus;
   fetchingWeather: boolean;
@@ -372,6 +443,7 @@ function SettingsMenu({
   displayName: string;
   onProfile: () => void;
   onSignOut: () => void;
+  onOpenSettings: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -430,65 +502,58 @@ function SettingsMenu({
         aria-hidden={!open}
         className="ct-pop absolute right-0 top-full z-20 mt-2 w-72 max-w-[90vw] origin-top-right rounded-2xl border border-slate-200 bg-white p-3 text-xs text-slate-800 shadow-xl"
       >
-          {/* Account */}
-          <div className="mb-2 border-b border-slate-100 pb-2">
-            {checkingAuth ? (
-              <span className="text-slate-500">Checking session...</span>
-            ) : user ? (
-              <span className="block truncate rounded-full bg-emerald-50 px-3 py-1 text-center font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                {displayName || user.email}
-              </span>
-            ) : (
-              <span className="block rounded-full bg-amber-50 px-3 py-1 text-center font-semibold text-amber-700 ring-1 ring-amber-200">
-                Signed out
-              </span>
-            )}
-          </div>
-
-          {user && (
-            <button
-              type="button"
-              onClick={() => {
-                onProfile();
-                setOpen(false);
-              }}
-              className="mb-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-left font-semibold text-slate-700 transition hover:bg-slate-100"
-            >
-              Profile & Alerts
-            </button>
-          )}
-
-          {/* Log */}
-          <div className="mb-2 rounded-xl bg-slate-900 p-3 text-slate-100">
-            <div className="mb-1 font-bold text-white">Supabase Backend Log</div>
-            <div className="flex items-start gap-2 font-mono text-[11px] leading-relaxed">
-              <span
-                className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                  status.clientReady ? "bg-emerald-500" : "bg-red-500"
-                }`}
-              />
-              <span>
-                <span className="text-slate-400">Supabase client:</span>{" "}
-                {status.clientReady
-                  ? `Connected (${status.attractionsCount} places)`
-                  : "Disconnected"}
-              </span>
-            </div>
-          </div>
-
-          {user && (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onSignOut();
-              }}
-              className="w-full rounded-xl border border-red-300 bg-white px-3 py-2 text-left font-semibold text-red-700 transition hover:bg-red-50"
-            >
-              Sign Out
-            </button>
+        {/* Account */}
+        <div className="mb-2 border-b border-slate-100 pb-2">
+          {checkingAuth ? (
+            <span className="text-slate-500">Checking session...</span>
+          ) : user ? (
+            <span className="block truncate rounded-full bg-emerald-50 px-3 py-1 text-center font-semibold text-emerald-700 ring-1 ring-emerald-200">
+              {displayName || user.email}
+            </span>
+          ) : (
+            <span className="block rounded-full bg-amber-50 px-3 py-1 text-center font-semibold text-amber-700 ring-1 ring-amber-200">
+              Signed out
+            </span>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            onOpenSettings();
+            setOpen(false);
+          }}
+          className="mb-2 w-full rounded-xl bg-slate-900 px-3 py-2 text-left font-semibold text-white transition hover:bg-slate-800"
+        >
+          Settings
+        </button>
+
+        {user && (
+          <button
+            type="button"
+            onClick={() => {
+              onProfile();
+              setOpen(false);
+            }}
+            className="mb-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-left font-semibold text-slate-700 transition hover:bg-slate-100"
+          >
+            Profile & Alerts
+          </button>
+        )}
+
+        {user && (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onSignOut();
+            }}
+            className="w-full rounded-xl border border-red-300 bg-white px-3 py-2 text-left font-semibold text-red-700 transition hover:bg-red-50"
+          >
+            Sign Out
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -1404,7 +1469,7 @@ function AuthScreen({
               the <span style={{ color: "var(--accent)" }}>weather.</span>
             </h1>
             <p className="mt-4 max-w-sm text-sm leading-relaxed">
-              Forecast-aware itineraries for Johor: rainy hours dodged, packing lists sorted.
+              Forecast-aware itineraries for Johor.
             </p>
           </div>
 
@@ -1868,6 +1933,528 @@ function TabBar({
   );
 }
 
+type ThemeMode = "light" | "dark" | "system";
+type SettingsSection =
+  | "account"
+  | "appearance"
+  | "permissions"
+  | "preferences"
+  | "data"
+  | "about";
+
+interface AppSettings {
+  theme: ThemeMode;
+  tempUnit: "C" | "F";
+  currency: "MYR" | "USD";
+  envPref: "none" | "indoor" | "outdoor";
+  prefWins: boolean;
+  locationOn: boolean;
+  notifyOn: boolean;
+}
+
+const SETTINGS_STORAGE_KEY = "@climatrip/settings";
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: "light",
+  tempUnit: "C",
+  currency: "MYR",
+  envPref: "none",
+  prefWins: false,
+  locationOn: true,
+  notifyOn: true,
+};
+const APP_VERSION = "1.0.0";
+const FEEDBACK_EMAIL = "meet.dimas@gmail.com";
+const PRIVACY_URL = ""; // paste your privacy policy link here
+const TERMS_URL = ""; // paste your terms link here
+
+const SETTINGS_NAV: {
+  id: SettingsSection;
+  label: string;
+  bg: string;
+  fg: string;
+  icon: string;
+}[] = [
+  {
+    id: "account",
+    label: "Account",
+    bg: "#BFE8CB",
+    fg: "#14532D",
+    icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  },
+  {
+    id: "appearance",
+    label: "Appearance",
+    bg: "#D9C8F5",
+    fg: "#3B1D78",
+    icon: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  },
+  {
+    id: "permissions",
+    label: "Permissions",
+    bg: "#BDE3FA",
+    fg: "#0C4A6E",
+    icon: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
+  },
+  {
+    id: "preferences",
+    label: "Preferences",
+    bg: "#FBCFE8",
+    fg: "#831843",
+    icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+  },
+  {
+    id: "data",
+    label: "Data",
+    bg: "#FFD3AE",
+    fg: "#7C2D12",
+    icon: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
+  },
+  {
+    id: "about",
+    label: "About",
+    bg: "#CBD5E1",
+    fg: "#1E293B",
+    icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01",
+  },
+];
+
+function SettingsToggle({
+  on,
+  onChange,
+  label,
+  hint,
+}: {
+  on: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  hint?: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="min-w-0">
+        <p className="text-sm font-bold text-slate-900">{label}</p>
+        {hint && <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{hint}</p>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        onClick={() => onChange(!on)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+          on ? "bg-sky-600" : "bg-slate-300"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+            on ? "left-[22px]" : "left-0.5"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+function SettingsPanel({
+  user,
+  displayName,
+  status,
+  settings,
+  onChange,
+  onClearLocal,
+  onClose,
+}: {
+  user: User | null;
+  displayName: string;
+  status: BackendStatus;
+  settings: AppSettings;
+  onChange: (patch: Partial<AppSettings>) => void;
+  onClearLocal: () => void;
+  onClose: () => void;
+}) {
+  const [section, setSection] = useState<SettingsSection>(
+    user ? "account" : "appearance"
+  );
+  const [locState, setLocState] = useState("checking");
+  const [notifState, setNotifState] = useState("checking");
+
+  const visible = SETTINGS_NAV.filter((n) => user || n.id !== "account");
+  const active = visible.some((n) => n.id === section) ? section : visible[0].id;
+  const activeNav = visible.find((n) => n.id === active) ?? visible[0];
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    if (typeof navigator !== "undefined" && navigator.permissions) {
+      navigator.permissions
+        .query({ name: "geolocation" })
+        .then((res) => {
+          setLocState(res.state);
+          res.onchange = () => setLocState(res.state);
+          cleanup = () => {
+            res.onchange = null;
+          };
+        })
+        .catch(() => setLocState("unknown"));
+    } else {
+      setLocState("unknown");
+    }
+    setNotifState("Notification" in window ? Notification.permission : "unsupported");
+    return () => cleanup?.();
+  }, []);
+
+  async function askNotifications() {
+    if (!("Notification" in window)) return;
+    const result = await Notification.requestPermission();
+    setNotifState(result);
+  }
+
+  const card = "rounded-2xl border border-slate-200 bg-white p-4";
+  const seg = (on: boolean) =>
+    `ct-btn rounded-full border px-4 py-1.5 text-xs font-semibold ${
+      on
+        ? "border-slate-900 bg-slate-900 text-white"
+        : "border-slate-300 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50"
+    }`;
+  const permLabel = (s: string) =>
+    s === "granted"
+      ? "Allowed"
+      : s === "denied"
+      ? "Blocked in your browser"
+      : s === "prompt" || s === "default"
+      ? "Not asked yet"
+      : s === "unsupported"
+      ? "Not supported on this browser"
+      : "Unknown";
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+      className="fixed inset-0 z-[110] flex flex-col bg-slate-50 text-slate-800 md:flex-row"
+    >
+      <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-slate-200 bg-white p-3 md:w-72 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-5">
+        <p className="hidden px-2 pb-3 text-2xl font-medium text-slate-900 md:block">
+          Settings
+        </p>
+        {visible.map((n) => {
+          const on = n.id === active;
+          return (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => setSection(n.id)}
+              aria-current={on ? "page" : undefined}
+              className={`flex shrink-0 items-center gap-3 rounded-full py-1.5 pl-1.5 pr-5 text-left text-sm font-semibold transition ${
+                on ? "bg-sky-100 text-sky-950" : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-full"
+                style={{ background: n.bg, color: n.fg }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d={n.icon} />
+                </svg>
+              </span>
+              {n.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-2xl space-y-4 p-5 md:p-10">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
+              {activeNav.label}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close settings"
+              className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+
+          {active === "account" && user && (
+            <>
+              <div className={card}>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Display name
+                </p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">
+                  {displayName || "Not set"}
+                </p>
+              </div>
+              <div className={card}>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Signed-in email
+                </p>
+                <p className="mt-1 break-all text-sm font-semibold text-slate-900">
+                  {user.email}
+                </p>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Editing your name, email and password, the reset link and delete
+                account are coming in the last step.
+              </p>
+            </>
+          )}
+
+          {active === "appearance" && (
+            <div className={card}>
+              <p className="text-sm font-bold text-slate-900">Theme</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                System follows your device setting.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(["light", "dark", "system"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => onChange({ theme: t })}
+                    aria-pressed={settings.theme === t}
+                    className={`${seg(settings.theme === t)} capitalize`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {active === "permissions" && (
+            <>
+              <SettingsToggle
+                on={settings.locationOn}
+                onChange={(v) => onChange({ locationOn: v })}
+                label="Use my location"
+                hint={`Lets Home sort places by distance. Browser permission: ${permLabel(
+                  locState
+                )}.${
+                  locState === "denied"
+                    ? " Change it from the lock icon in your browser's address bar."
+                    : ""
+                }`}
+              />
+              <SettingsToggle
+                on={settings.notifyOn}
+                onChange={(v) => onChange({ notifyOn: v })}
+                label="Notifications"
+                hint={`Rain and weather alerts. Browser permission: ${permLabel(
+                  notifState
+                )}.`}
+              />
+              {notifState === "default" && (
+                <button
+                  type="button"
+                  onClick={askNotifications}
+                  className="ct-btn rounded-xl border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-semibold text-sky-900 hover:bg-sky-100"
+                >
+                  Allow browser notifications
+                </button>
+              )}
+            </>
+          )}
+
+          {active === "preferences" && (
+            <>
+              <div className={card}>
+                <p className="text-sm font-bold text-slate-900">Place preference</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  What kind of stops you like most.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["none", "No preference"],
+                      ["indoor", "Indoor"],
+                      ["outdoor", "Outdoor"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onChange({ envPref: id })}
+                      aria-pressed={settings.envPref === id}
+                      className={seg(settings.envPref === id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <SettingsToggle
+                on={settings.prefWins}
+                onChange={(v) => onChange({ prefWins: v })}
+                label="My preference beats the weather"
+                hint="On: the planner follows your preference even when rain is likely, and warns you. Off: rain moves stops to indoor places."
+              />
+            </>
+          )}
+
+          {active === "data" && (
+            <>
+              <div className={card}>
+                <p className="text-sm font-bold text-slate-900">Temperature unit</p>
+                <div className="mt-3 flex gap-2">
+                  {(["C", "F"] as const).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => onChange({ tempUnit: u })}
+                      aria-pressed={settings.tempUnit === u}
+                      className={seg(settings.tempUnit === u)}
+                    >
+                      °{u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={card}>
+                <p className="text-sm font-bold text-slate-900">Default currency</p>
+                <div className="mt-3 flex gap-2">
+                  {(["MYR", "USD"] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => onChange({ currency: c })}
+                      aria-pressed={settings.currency === c}
+                      className={seg(settings.currency === c)}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={card}>
+                <p className="text-sm font-bold text-slate-900">Clear local data</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Removes packing lists and place categories (Will go, Visited…)
+                  stored on this device. Saved places and itineraries in your
+                  account are kept.
+                </p>
+                <button
+                  type="button"
+                  onClick={onClearLocal}
+                  className="ct-btn mt-3 rounded-xl border border-red-300 bg-white px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                >
+                  Clear local data
+                </button>
+              </div>
+            </>
+          )}
+
+          {active === "about" && (
+            <>
+              <div className={card}>
+                <dl className="space-y-2 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <dt className="font-bold text-slate-500">Version</dt>
+                    <dd className="font-semibold text-slate-900">{APP_VERSION}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="font-bold text-slate-500">Connection status</dt>
+                    <dd className="flex items-center gap-2 font-semibold text-slate-900">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          status.clientReady ? "bg-emerald-500" : "bg-red-500"
+                        }`}
+                      />
+                      {status.clientReady
+                        ? `Connected (${status.attractionsCount} places)`
+                        : "Disconnected"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              <div className={card}>
+                <p className="text-sm font-bold text-slate-900">Send feedback</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Found a bug or have an idea? It opens your email app.
+                </p>
+                <a
+                  href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
+                    "ClimaTrip feedback"
+                  )}`}
+                  className="ct-btn mt-3 inline-block rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  Email {FEEDBACK_EMAIL}
+                </a>
+              </div>
+              {(PRIVACY_URL || TERMS_URL) && (
+                <div className="flex flex-wrap gap-4 text-xs font-semibold">
+                  {PRIVACY_URL && (
+                    <a
+                      href={PRIVACY_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sky-700 underline hover:text-sky-900"
+                    >
+                      Privacy policy
+                    </a>
+                  )}
+                  {TERMS_URL && (
+                    <a
+                      href={TERMS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sky-700 underline hover:text-sky-900"
+                    >
+                      Terms
+                    </a>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function toUnit(celsius: number, unit: "C" | "F"): number {
+  return Math.round(unit === "F" ? (celsius * 9) / 5 + 32 : celsius);
+}
+
 export default function ClimaTripPage() {
   // Back-to-top button
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -1952,10 +2539,18 @@ export default function ClimaTripPage() {
   }
 
   function leaveToLogin() {
-    setAuthBusy(true);
+    // Back to the loading screen only. The session is kept, so a signed-in
+    // user goes straight back into the planner once loading finishes.
+    setAuthBusy(false);
     setLoadDone(false);
     setEntered(false);
-    if (user) handleSignOut();
+  }
+
+  async function signOutAndLeave() {
+    await handleSignOut();
+    setAuthBusy(false);
+    setLoadDone(false);
+    setEntered(false);
   }
 
   // Attractions & Saved Places
@@ -1987,6 +2582,10 @@ export default function ClimaTripPage() {
   } | null>(null);
 
   function handleSyncLocation() {
+    if (!settings.locationOn) {
+      notify("Location is turned off. Turn it on in Settings → Permissions.", "info");
+      return;
+    }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       notify("Location isn't supported on this browser.", "error");
       return;
@@ -2134,32 +2733,12 @@ export default function ClimaTripPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds]);
 
-  const [liveWeather, setLiveWeather] = useState<DayWeather[]>([
-    {
-      date: "2026-12-06",
-      maxTemp: 32,
-      minTemp: 24,
-      condition: "Showers",
-      rainChance: 80,
-      summary: "Passing tropical showers; drier morning before afternoon rain.",
-    },
-    {
-      date: "2026-12-07",
-      maxTemp: 31,
-      minTemp: 24,
-      condition: "Thunderstorms",
-      rainChance: 90,
-      summary: "Likely afternoon thunderstorms; plan indoor/covered stops later.",
-    },
-    {
-      date: "2026-12-08",
-      maxTemp: 33,
-      minTemp: 25,
-      condition: "Partly Cloudy",
-      rainChance: 40,
-      summary: "Warm and bright with light cloud cover.",
-    },
-  ]);
+  const [liveWeather, setLiveWeather] = useState<DayWeather[]>([]);
+  // Hourly forecast for the trip area: date -> hour (0-23) -> values
+  const [hourlyIndex, setHourlyIndex] = useState<
+    Record<string, Record<number, HourlyPoint>>
+  >({});
+
   const [fetchingWeather, setFetchingWeather] = useState(false);
   const [aiExplanation, setAiExplanation] = useState<string>("");
   const [explainingPlan, setExplainingPlan] = useState(false);
@@ -2182,6 +2761,85 @@ export default function ClimaTripPage() {
   const [draftItem, setDraftItem] = useState("");
   const [packSuggestions, setPackSuggestions] = useState<string[]>([]);
   const [suggestingPack, setSuggestingPack] = useState(false);
+    // App settings (saved on this device)
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+
+  function updateSettings(patch: Partial<AppSettings>) {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (raw) {
+        const next = {
+          ...DEFAULT_SETTINGS,
+          ...(JSON.parse(raw) as Partial<AppSettings>),
+        };
+        setSettings(next);
+        setCurrency(next.currency);
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setSettingsLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    try {
+      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // ignore storage errors
+    }
+  }, [settings, settingsLoaded]);
+
+  // Default currency follows the setting
+  useEffect(() => {
+    setCurrency(settings.currency);
+  }, [settings.currency]);
+
+  // Turning location off forgets the synced position
+  useEffect(() => {
+    if (!settings.locationOn) setUserCoords(null);
+  }, [settings.locationOn]);
+
+  // Light / dark / system
+  useEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark =
+        settings.theme === "dark" || (settings.theme === "system" && mq.matches);
+      root.dataset.theme = dark ? "dark" : "light";
+    };
+    apply();
+    if (settings.theme !== "system") return;
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [settings.theme]);
+
+  function handleClearLocalData() {
+    if (
+      !window.confirm(
+        "Clear packing lists and place categories stored on this device? Saved places and itineraries in your account are kept."
+      )
+    )
+      return;
+    try {
+      window.localStorage.removeItem(PACKING_STORAGE_KEY);
+      window.localStorage.removeItem(statusStorageKey);
+    } catch {
+      // ignore storage errors
+    }
+    setPackStore({});
+    setPlaceStatus({});
+    setStatusFilter("all");
+    notify("Local data cleared.", "success");
+  }
 
   // Saved Itineraries & Saved Trips
   const [itineraries, setItineraries] = useState<ItineraryRow[]>([]);
@@ -2235,33 +2893,26 @@ export default function ClimaTripPage() {
   }, [tripDays]);
 
   // Keep weather dates aligned automatically when startDate or tripDays changes
+    // Build each trip day from the hourly forecast when dates or forecast change
   useEffect(() => {
     validateDateSelection(startDate, tripDays);
     if (!isValidIsoDate(startDate)) return;
 
-    setLiveWeather((prev) =>
+    if (!user) {
+      setLiveWeather([]);
+      return;
+    }
+
+    setLiveWeather(
       Array.from({ length: effectiveDays }, (_, idx) => {
-        const targetDate = addDaysIso(startDate, idx);
-        const existing = prev[idx];
-        if (existing) {
-          return { ...existing, date: targetDate };
-        }
-        return {
-          date: targetDate,
-          maxTemp: 32,
-          minTemp: 24,
-          condition: idx % 2 === 0 ? "Showers" : "Partly Cloudy",
-          rainChance: idx % 2 === 0 ? 80 : 45,
-          summary:
-            idx % 2 === 0
-              ? "Passing showers possible; check hourly rain before outdoor stops."
-              : "Mostly pleasant conditions with mild breeze.",
-        };
+        const date = addDaysIso(startDate, idx);
+        return summarizeDay(date, hourlyIndex[date]);
       })
     );
-  }, [startDate, tripDays, effectiveDays]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate, tripDays, effectiveDays, hourlyIndex, user]);
 
-      useEffect(() => {
+  useEffect(() => {
     try {
       const raw = window.localStorage.getItem(PACKING_STORAGE_KEY);
       if (raw) {
@@ -2377,13 +3028,24 @@ export default function ClimaTripPage() {
       return true;
     });
 
-    if (!userCoords) return list;
+    const descLen = (a: AttractionRow) => String(a.description ?? "").trim().length;
     const far = 1e9;
-    return [...list].sort(
-      (a, b) =>
-        (getDistanceKm(userCoords, a) ?? far) -
-        (getDistanceKm(userCoords, b) ?? far)
-    );
+
+    return [...list].sort((a, b) => {
+      const la = descLen(a);
+      const lb = descLen(b);
+      // 1) places that have a description always come first
+      if (la > 0 !== lb > 0) return la > 0 ? -1 : 1;
+      // 2) once location is synced, nearest first within each group
+      if (userCoords) {
+        const diff =
+          (getDistanceKm(userCoords, a) ?? far) -
+          (getDistanceKm(userCoords, b) ?? far);
+        if (diff !== 0) return diff;
+      }
+      // 3) longer descriptions first (descending)
+      return lb - la;
+    });
   }, [
     attractions,
     searchQuery,
@@ -2404,11 +3066,13 @@ export default function ClimaTripPage() {
   }
 
   function rainAtHour(hour: number, dayIndex = 0): number {
-    const baseRain =
-      liveWeather[dayIndex]?.rainChance ?? liveWeather[0]?.rainChance ?? 65;
-    if (hour >= 14 && hour <= 17) return Math.min(100, baseRain + 15);
-    if (hour <= 10) return Math.max(10, baseRain - 20);
-    return baseRain;
+    const day = liveWeather[dayIndex];
+    if (!day || day.noForecast) return 0;
+    const point = hourlyIndex[day.date]?.[hour];
+    if (point && point.rainProbability !== null) {
+      return Math.round(point.rainProbability);
+    }
+    return day.rainChance;
   }
 
   const selectedStops = useMemo(() => {
@@ -2426,19 +3090,6 @@ export default function ClimaTripPage() {
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds, stopHours, attractionById]);
-
-  const comfortScore = useMemo(() => {
-    if (selectedStops.length === 0) return 0;
-    const total = selectedStops.reduce((sum, s, idx) => {
-      const env = (s.place.environment || "").toLowerCase();
-      const rain = rainAtHour(s.hour, idx % Math.max(1, liveWeather.length));
-      if (env === "outdoor") return sum + Math.max(15, 100 - rain);
-      if (env === "mixed") return sum + Math.max(45, 95 - Math.round(rain * 0.4));
-      return sum + 92;
-    }, 0);
-    return Math.round(total / selectedStops.length);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedStops, liveWeather]);
 
   const totalFeesMYR = useMemo(() => {
     return selectedStops.reduce(
@@ -2982,117 +3633,103 @@ export default function ClimaTripPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  async function handleFetchForecast({ silent = true }: { silent?: boolean } = {}) {
-  if (!supabase) return;
-  const validDays = validateDateSelection(startDate, tripDays);
-  if (!validDays) return;
+    async function handleFetchForecast({ silent = true }: { silent?: boolean } = {}) {
+    if (!supabase) return;
+    if (!user) {
+      setHourlyIndex({});
+      setForecastNotice("Sign in to see the weather forecast.");
+      return;
+    }
+    const validDays = validateDateSelection(startDate, tripDays);
+    if (!validDays) return;
 
-  setFetchingWeather(true);
-  setForecastNotice(null);
-  try {
-    const firstSelected = attractionById.get(selectedIds[0]);
-    const lat = firstSelected?.latitude ?? 1.4927;
-    const lon = firstSelected?.longitude ?? 103.7414;
+    setFetchingWeather(true);
+    setForecastNotice(null);
+    try {
+      const { data, error } = await supabase
+        .from("forecast_cache")
+        .select("latitude, longitude, forecast_data, fetched_at");
 
-    const { data: fnData, error: fnError } = await supabase.functions.invoke(
-      "forecast-cache",
-      {
-        body: {
-          region: "Johor",
-          start_date: startDate,
-          end_date: endDate,
-          days: validDays,
-          latitude: lat,
-          longitude: lon,
-        },
-      }
-    );
-
-    if (fnError) console.warn("forecast-cache edge function failed:", fnError.message);
-
-    if (!fnError && fnData) {
-      const rawDays = Array.isArray(fnData)
-        ? fnData
-        : Array.isArray((fnData as { days?: unknown[] }).days)
-        ? (fnData as { days: unknown[] }).days
-        : [];
-
-      if (rawDays.length > 0) {
-        const mapped: DayWeather[] = rawDays.slice(0, validDays).map((d, idx) => {
-          const item = d as Record<string, unknown>;
-          return {
-            date: String(item.date ?? addDaysIso(startDate, idx)),
-            maxTemp: Number(item.maxTemp ?? item.max_temp ?? 32),
-            minTemp: Number(item.minTemp ?? item.min_temp ?? 24),
-            condition: String(item.condition ?? item.summary ?? "Showers"),
-            rainChance: Number(item.rainChance ?? item.rain_chance ?? 70),
-            summary:
-              typeof item.summary === "string"
-                ? item.summary
-                : typeof item.notes === "string"
-                ? item.notes
-                : undefined,
-          };
-        });
-        setLiveWeather(mapped);
-        if (!silent) notify("Forecast updated.", "success");
+      if (error || !Array.isArray(data) || data.length === 0) {
+        console.warn("forecast_cache:", error?.message ?? "no rows");
+        setHourlyIndex({});
+        setForecastNotice("The forecast isn't available right now. Please try again later.");
         return;
       }
-    }
 
-    const { data: cacheRows, error: cacheError } = await supabase
-      .from("forecast_cache")
-      .select("*")
-      .limit(10);
+      // Use the district whose centre is nearest the first stop (Johor Bahru if none)
+      const anchor = attractionById.get(selectedIds[0]);
+      const from =
+        anchor && anchor.latitude != null && anchor.longitude != null
+          ? { lat: Number(anchor.latitude), lon: Number(anchor.longitude) }
+          : { lat: 1.4927, lon: 103.7414 };
 
-    if (!cacheError && Array.isArray(cacheRows) && cacheRows.length > 0) {
-      const mapped: DayWeather[] = Array.from({ length: validDays }, (_, idx) => {
-        const row = cacheRows[idx % cacheRows.length] as Record<string, unknown>;
-        return {
-          date: addDaysIso(startDate, idx),
-          maxTemp: Number(row.max_temp ?? row.maxTemp ?? 32),
-          minTemp: Number(row.min_temp ?? row.minTemp ?? 24),
-          condition: String(row.condition ?? "Showers"),
-          rainChance: Number(row.rain_chance ?? row.rainChance ?? 75),
-          summary: typeof row.summary === "string" ? row.summary : undefined,
+      let best = data[0] as Record<string, unknown>;
+      let bestKm = Infinity;
+      for (const row of data as Record<string, unknown>[]) {
+        const km = getDistanceKm(from, {
+          latitude: Number(row.latitude),
+          longitude: Number(row.longitude),
+        });
+        if (km !== null && km < bestKm) {
+          bestKm = km;
+          best = row;
+        }
+      }
+
+      const num = (v: unknown): number | null =>
+        typeof v === "number" && Number.isFinite(v) ? v : null;
+      const index: Record<string, Record<number, HourlyPoint>> = {};
+      const records = Array.isArray(best.forecast_data)
+        ? (best.forecast_data as Record<string, unknown>[])
+        : [];
+      for (const r of records) {
+        const dt = String(r.datetime ?? "");
+        const date = dt.slice(0, 10);
+        const hour = Number(dt.slice(11, 13));
+        if (!isValidIsoDate(date) || !Number.isFinite(hour)) continue;
+        if (!index[date]) index[date] = {};
+        index[date][hour] = {
+          hour,
+          temperature: num(r.temperature),
+          rainProbability: num(r.rainProbability),
+          precipitation: num(r.precipitation),
+          windSpeed: num(r.windSpeed),
+          thunderstorm: r.thunderstorm === true,
         };
-      });
-      setLiveWeather(mapped);
-    } else {
-      console.warn("Forecast fallback:", fnError?.message || cacheError?.message);
-      setLiveWeather(
-        Array.from({ length: validDays }, (_, idx) => ({
-          date: addDaysIso(startDate, idx),
-          maxTemp: 32,
-          minTemp: 24,
-          condition: idx % 2 === 0 ? "Showers" : "Partly Cloudy",
-          rainChance: idx % 2 === 0 ? 80 : 45,
-          summary:
-            idx % 2 === 0
-              ? "Showers possible later in the day."
-              : "Partly cloudy skies.",
-        }))
-      );
-      setForecastNotice("Live forecast is unavailable right now, so we're showing estimates.");
-    }
-  } catch (err) {
-    console.error("Forecast lookup failed:", err);
-    setForecastNotice("Couldn't update the forecast. Showing the last available data.");
-  } finally {
-    setFetchingWeather(false);
-  }
-}
+      }
+      setHourlyIndex(index);
 
-// Auto-sync forecast whenever the trip window or primary stop changes
-const primaryStopId = selectedIds[0] ?? null;
-useEffect(() => {
-  if (!supabase) return;
-  const timer = setTimeout(() => {
-    handleFetchForecast({ silent: true });
-  }, 600);
-  return () => clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [startDate, tripDays, primaryStopId]);
+      const dates = Object.keys(index).sort();
+      const lastDate = dates[dates.length - 1];
+      const ageHours =
+        (Date.now() - new Date(String(best.fetched_at)).getTime()) / 3_600_000;
+      if (lastDate && endDate > lastDate) {
+        setForecastNotice(
+          `The forecast covers up to ${lastDate}. Later days show "No forecast yet".`
+        );
+      } else if (Number.isFinite(ageHours) && ageHours > 8) {
+        setForecastNotice("This forecast is more than 8 hours old. It refreshes every 3 hours.");
+      }
+      if (!silent) notify("Forecast updated.", "success");
+    } catch (err) {
+      console.error("Forecast lookup failed:", err);
+      setForecastNotice("Couldn't update the forecast. Showing the last available data.");
+    } finally {
+      setFetchingWeather(false);
+    }
+  }
+
+  // Reload the forecast when the trip window, first stop or sign-in changes
+  const primaryStopId = selectedIds[0] ?? null;
+  useEffect(() => {
+    if (!supabase || checkingAuth) return;
+    const timer = setTimeout(() => {
+      handleFetchForecast({ silent: true });
+    }, 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate, tripDays, primaryStopId, user?.id, checkingAuth]);
 
   async function handleExplainPlan() {
   if (!supabase) return;
@@ -3142,7 +3779,7 @@ useEffect(() => {
   }
 }
 
-    function toggleSelectedPlace(placeId: string) {
+  function toggleSelectedPlace(placeId: string) {
     setSelectedIds((prev) =>
       prev.includes(placeId)
         ? prev.filter((id) => id !== placeId)
@@ -3389,6 +4026,26 @@ useEffect(() => {
     });
   }, [effectiveDays, selectedStops, startDate, liveWeather, dayAssign]);
 
+    const comfortScore = useMemo(() => {
+    let total = 0;
+    let count = 0;
+    previewDays.forEach((day, d) => {
+      if (liveWeather[d]?.noForecast) return;
+      for (const s of day.stops) {
+        const place = attractionById.get(s.attractionId);
+        if (!place) continue;
+        const env = (place.environment || "").toLowerCase();
+        const rain = rainAtHour(s.hour, d);
+        if (env === "outdoor") total += Math.max(15, 100 - rain);
+        else if (env === "mixed") total += Math.max(45, 95 - Math.round(rain * 0.4));
+        else total += 92;
+        count++;
+      }
+    });
+    return count === 0 ? 0 : Math.round(total / count);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewDays, liveWeather, hourlyIndex, attractionById]);
+
   async function handleSaveItinerary(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) {
@@ -3530,30 +4187,47 @@ useEffect(() => {
     const nextIds: string[] = [];
     const nextHours: Record<string, number> = {};
     const nextDays: Record<string, number> = {};
+    const pref = settings.envPref;
+    let rainStops = 0;
+
+    const envOfId = (id: string) =>
+      (attractionById.get(id)?.environment || "").toLowerCase();
 
     for (let d = 0; d < effectiveDays; d++) {
       const count = base + (d < extra ? 1 : 0);
       const hours = hourSets[count] ?? [];
       for (const h of hours) {
-        const wantEnv =
-          rainAtHour(h, d) >= RAIN_LIKELY
-            ? ["indoor", "mixed"]
-            : ["outdoor", "mixed"];
-        const matches = (id: string) =>
-          wantEnv.includes((attractionById.get(id)?.environment || "").toLowerCase());
+        const rainy = rainAtHour(h, d) >= RAIN_LIKELY;
+
+        let wantEnv: string[];
+        if (pref === "none") {
+          wantEnv = rainy ? ["indoor", "mixed"] : ["outdoor", "mixed"];
+        } else if (settings.prefWins || !rainy) {
+          wantEnv = [pref, "mixed"];
+        } else {
+          wantEnv = ["indoor", "mixed"];
+        }
+
+        // best match by environment order; otherwise just take the first place
+        const bestIndex = (list: string[]) => {
+          for (const env of wantEnv) {
+            const i = list.findIndex((id) => envOfId(id) === env);
+            if (i >= 0) return i;
+          }
+          return 0;
+        };
 
         let pickId: string | undefined;
         if (remMust.length > 0) {
-          const i = remMust.findIndex(matches);
-          pickId = remMust.splice(i >= 0 ? i : 0, 1)[0];
+          pickId = remMust.splice(bestIndex(remMust), 1)[0];
         } else {
-          const i = remOther.findIndex(matches);
-          pickId = remOther.splice(i >= 0 ? i : 0, 1)[0];
+          pickId = remOther.splice(bestIndex(remOther), 1)[0];
         }
         if (pickId) {
           nextIds.push(pickId);
           nextHours[pickId] = h;
           nextDays[pickId] = d;
+          if (rainy && envOfId(pickId) !== "indoor") rainStops++;
         }
       }
     }
@@ -3568,7 +4242,13 @@ useEffect(() => {
     notify(
       `Built ${nextIds.length} stops across ${effectiveDays} ${
         effectiveDays === 1 ? "day" : "days"
-      }.`,
+      }.${
+        rainStops > 0
+          ? ` ${rainStops} outdoor or mixed stop${
+              rainStops === 1 ? "" : "s"
+            } fall in rainy hours. Run Check Plan to review.`
+          : ""
+      }`,
       "success"
     );
   }
@@ -3692,7 +4372,7 @@ useEffect(() => {
       ) {
         notes.push({
           tone: "info",
-          text: `Hot midday (up to ${maxTemp}°C) — bring water and sun protection.`,
+          text: `Hot midday (up to ${toUnit(maxTemp, settings.tempUnit)}°${settings.tempUnit}) — bring water and sun protection.`,
         });
       }
     }
@@ -4790,7 +5470,7 @@ useEffect(() => {
                     Day {i + 1} · {weekday} {dayNum}
                   </p>
                   <p className="truncate text-[11px] text-slate-600">
-                    {w.condition} · {w.minTemp}–{w.maxTemp}°C
+                    {w.condition} · {toUnit(w.minTemp, settings.tempUnit)}–{toUnit(w.maxTemp, settings.tempUnit)}°{settings.tempUnit}
                   </p>
                 </div>
                 <span
@@ -4913,7 +5593,7 @@ useEffect(() => {
     );
   }
 
-  function renderScoreTierBadge() {
+    function renderScoreTierBadge() {
     const hasStops = selectedStops.length > 0;
 
     const comfortTier = !hasStops
@@ -4946,9 +5626,10 @@ useEffect(() => {
     const freeStops = selectedStops.filter(
       (s) => !(Number(s.place.entrance_fee) > 0)
     ).length;
-    const avgRain = liveWeather.length
+    const forecastDays = liveWeather.filter((w) => !w.noForecast);
+    const avgRain = forecastDays.length
       ? Math.round(
-          liveWeather.reduce((sum, w) => sum + w.rainChance, 0) / liveWeather.length
+          forecastDays.reduce((sum, w) => sum + w.rainChance, 0) / forecastDays.length
         )
       : 0;
 
@@ -4981,9 +5662,11 @@ useEffect(() => {
             <br />• Indoor: fixed 92
           </span>
           <span className="block">
-            Rain is the day&apos;s chance, +15 between 2–5 PM and −20 before 10 AM.
-            Your trip averages {avgRain}% rain across {liveWeather.length} day
-            {liveWeather.length === 1 ? "" : "s"}. Your stops: {envCount.outdoor}{" "}
+            Rain is the forecast chance for the exact hour of each stop (hourly
+            data from Open-Meteo). Days with no forecast yet are left out. The
+            highest rain chance per day averages {avgRain}% across{" "}
+            {forecastDays.length} forecast day
+            {forecastDays.length === 1 ? "" : "s"}. Your stops: {envCount.outdoor}{" "}
             outdoor, {envCount.mixed} mixed, {envCount.indoor} indoor.
           </span>
           <span className="block">
@@ -5277,6 +5960,68 @@ useEffect(() => {
             {effectiveDays === 1 ? "Day" : "Days"}
           </span>
         </div>
+
+                {/* How it works tips */}
+        <details
+          open
+          className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 text-xs text-slate-700"
+        >
+          <summary className="cursor-pointer text-xs font-bold text-slate-800">
+            How to use Plan
+          </summary>
+          <ol className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <li className="rounded-xl border border-slate-200 bg-white p-3">
+              <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                1
+              </span>
+              <p className="font-bold text-slate-900">Set dates & build</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                Pick your departure and return dates, then choose how to build:
+                saved places, AI, or both. The planner spreads stops across your
+                days and puts indoor stops in rainy hours. Optionally pick where
+                you&apos;ll stay.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("saved")}
+                className="mt-1.5 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900"
+              >
+                Open Saved →
+              </button>
+            </li>
+            <li className="rounded-xl border border-slate-200 bg-white p-3">
+              <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                2
+              </span>
+              <p className="font-bold text-slate-900">Review & fine-tune</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                Open &quot;Trip Days, Forecast &amp; Itinerary&quot; to see each
+                day. Change a stop&apos;s time with its dropdown, and read the
+                rain and opening-hours notes. Tap the assistant button at the
+                bottom right to run Check Plan or Fix Plan.
+              </p>
+            </li>
+            <li className="rounded-xl border border-slate-200 bg-white p-3">
+              <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                3
+              </span>
+              <p className="font-bold text-slate-900">Save your itinerary</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                Tap &quot;Save Itinerary&quot; inside that section. Your trip
+                then appears under Saved Itineraries in the Saved tab, and gets
+                its own packing list in the Packing tab. Use &quot;Clear
+                planner&quot; to start over. Saved places are kept.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("packing")}
+                className="mt-1.5 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900"
+              >
+                Open Packing →
+              </button>
+            </li>
+          </ol>
+        </details>
 
         <form
           onSubmit={handleSaveItinerary}
@@ -5604,7 +6349,7 @@ useEffect(() => {
                         <div className="mt-1.5 rounded-xl border border-slate-200/80 bg-white p-2.5 text-[11px] text-slate-600">
                           <div className="font-semibold text-slate-800">
                             {day.weather?.condition || "Forecast"} • Temp{" "}
-                            {day.weather?.minTemp ?? 24}–{day.weather?.maxTemp ?? 32}°C
+                            {toUnit(day.weather?.minTemp ?? 24, settings.tempUnit)}–{toUnit(day.weather?.maxTemp ?? 32, settings.tempUnit)}°{settings.tempUnit}
                           </div>
                           <p className="mt-1 text-slate-500">
                             {day.weather?.summary || rainAdvice(rainPct)}
@@ -5901,6 +6646,64 @@ useEffect(() => {
             </div>
           </div>
         </div>
+
+        {/* How it works tips */}
+        <details
+          open
+          className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 text-xs text-slate-700"
+        >
+          <summary className="cursor-pointer text-xs font-bold text-slate-800">
+            How to use Home
+          </summary>
+          <ol className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <li className="rounded-xl border border-slate-200 bg-white p-3">
+              <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                1
+              </span>
+              <p className="font-bold text-slate-900">Tap a place to explore</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                Opens its details: description, opening hours, entrance fee, map
+                and sources. Use Search and Filter to narrow the list, and Sync
+                location to see the nearest places first.
+              </p>
+            </li>
+            <li className="rounded-xl border border-slate-200 bg-white p-3">
+              <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                2
+              </span>
+              <p className="font-bold text-slate-900">Bookmark to save it</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                Tap the bookmark icon on a card or inside the details. Saved
+                places go to your Saved tab. You need to be signed in to save.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("saved")}
+                className="mt-1.5 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900"
+              >
+                Open Saved →
+              </button>
+            </li>
+            <li className="rounded-xl border border-slate-200 bg-white p-3">
+              <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                3
+              </span>
+              <p className="font-bold text-slate-900">Use them in your trip</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                In Plan, choose &quot;Use saved attractions&quot; or &quot;Saved
+                + AI&quot;. The planner arranges your saved places around the
+                weather forecast.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("plan")}
+                className="mt-1.5 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900"
+              >
+                Open Plan →
+              </button>
+            </li>
+          </ol>
+        </details>
 
         {/* Cards */}
         {loadingPlaces ? (
@@ -6276,6 +7079,65 @@ useEffect(() => {
           <h2 className="text-base font-bold text-slate-900">
             Saved Places ({savedPlaces.length})
           </h2>
+
+                    {/* How it works tips */}
+          <details
+            open
+            className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 text-xs text-slate-700"
+          >
+            <summary className="cursor-pointer text-xs font-bold text-slate-800">
+              How to use Saved
+            </summary>
+            <ol className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <li className="rounded-xl border border-slate-200 bg-white p-3">
+                <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                  1
+                </span>
+                <p className="font-bold text-slate-900">Sort with a category</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                  Use &quot;Set category…&quot; on a card: Will go, In progress,
+                  Visited or Blacklist. Use the chips above to filter. Blacklisted
+                  places are skipped by the planner and removed from your trip.
+                </p>
+              </li>
+              <li className="rounded-xl border border-slate-200 bg-white p-3">
+                <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                  2
+                </span>
+                <p className="font-bold text-slate-900">Add to planner</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                  Tap &quot;Add to planner&quot; to put a place in your trip. It
+                  then shows &quot;In planner ✓&quot;. Tap again to remove it.
+                  Tap the bookmark to remove a place from Saved.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("plan")}
+                  className="mt-1.5 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900"
+                >
+                  Open Plan →
+                </button>
+              </li>
+              <li className="rounded-xl border border-slate-200 bg-white p-3">
+                <span className="mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                  3
+                </span>
+                <p className="font-bold text-slate-900">Revisit saved trips</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                  Scroll down to Saved Itineraries. Tap a trip title to see its
+                  days and stay. Use Bookmark to keep it handy, or Delete to
+                  remove it.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("attractions")}
+                  className="mt-1.5 text-[11px] font-semibold text-sky-700 underline hover:text-sky-900"
+                >
+                  Find more places →
+                </button>
+              </li>
+            </ol>
+          </details>
 
           <div className="flex flex-wrap gap-1.5">
             {filterChips.map((c) => (
@@ -6656,7 +7518,8 @@ useEffect(() => {
                 user={user}
                 displayName={displayName}
                 onProfile={() => setShowPrefs((v) => !v)}
-                onSignOut={leaveToLogin}
+                onSignOut={signOutAndLeave}
+                onOpenSettings={() => setShowSettings(true)}
               />
             </div>
           </div>
@@ -6784,7 +7647,27 @@ useEffect(() => {
 
         {/* key={activeTab} remounts the panel so the fade-in plays on every switch */}
         <div key={activeTab} className="ct-panel space-y-6">
-          {activeTab === "plan" && renderPlanTab()}
+            {activeTab === "plan" &&
+            (user ? (
+              renderPlanTab()
+            ) : (
+              <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+                <h2 className="text-base font-bold text-slate-900">
+                  Sign in to plan your trip
+                </h2>
+                <p className="text-xs text-slate-500">
+                  The weather forecast and trip planner are for signed-in users.
+                  You can still browse places in Home.
+                </p>
+                <button
+                  type="button"
+                  onClick={leaveToLogin}
+                  className="ct-btn rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  Go to sign in
+                </button>
+              </section>
+            ))}
           {activeTab === "attractions" && renderAttractionsTab()}
           {activeTab === "packing" && renderPackingTab()}
           {activeTab === "saved" && renderSavedTab()}
@@ -6841,6 +7724,14 @@ useEffect(() => {
               >
                 Supabase
               </a>
+              <a
+                href="https://open-meteo.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-white/80"
+              >
+                Weather data by Open-Meteo.com
+              </a>
             </div>
             <p className="mt-2 max-w-xs leading-relaxed text-white/60">
               Each place lists its own sources in its detail view.
@@ -6889,7 +7780,7 @@ useEffect(() => {
           <path d="M12 19V5M5 12l7-7 7 7" />
         </svg>
       </button>
-      {activeTab === "plan" && (
+      {activeTab === "plan" && user && (
         <>
       {renderAssistant()}
       <AssistantButton
@@ -6898,6 +7789,17 @@ useEffect(() => {
         onClick={handleToggleAssistant}
       />
         </>
+      )}
+      {showSettings && (
+        <SettingsPanel
+          user={user}
+          displayName={displayName}
+          status={backendStatus}
+          settings={settings}
+          onChange={updateSettings}
+          onClearLocal={handleClearLocalData}
+          onClose={() => setShowSettings(false)}
+        />
       )}
       {detailPlace && (
         <div className="ct-modal-host" data-closing={detailClosing}>
